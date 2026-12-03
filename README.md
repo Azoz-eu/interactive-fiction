@@ -34,8 +34,7 @@ The tests use `node:test`, `node:assert/strict` and native `fetch`.
 They create a temporary SQLite database, set `DATABASE_URL` before importing the application,
 and apply the existing migrations with `prisma migrate deploy`. The test database is removed
 after the run; the development database is not used. Prisma subprocesses use `RUST_LOG=info`.
-The existing initial migration must be present locally for the tests to run.
-It remains uncommitted pending teammate approval.
+The committed initial migration is required for the tests and clean-checkout setup.
 
 ## Who did what
 - Partner A (name): Abdulaziz
