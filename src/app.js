@@ -180,6 +180,22 @@ app.patch("/api/scenes/:id", async (req, res) => {
   res.json(scene);
 });
 
+app.delete("/api/scenes/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid scene id" });
+
+  const deleted = await prisma.$transaction(async (tx) => {
+    const scene = await tx.scene.findUniqueOrThrow({ where: { id }, select: { storyId: true } });
+    const play = await tx.playthrough.findFirst({ where: { currentSceneId: id }, select: { id: true } });
+    if (play) return false;
+    await tx.scene.delete({ where: { id } });
+    await tx.story.update({ where: { id: scene.storyId }, data: { published: false } });
+    return true;
+  });
+  if (!deleted) return res.status(409).json({ error: "scene is used by an existing playthrough" });
+  res.status(204).end();
+});
+
 // 404 layer first, error handler last.
 app.use((req, res) => res.status(404).json({ error: "not found" }));
 

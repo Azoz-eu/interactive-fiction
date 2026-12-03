@@ -722,3 +722,70 @@ test("DELETE /api/stories/:id maps a missing story to 404", async () => {
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "record not found" });
 });
+
+test("DELETE /api/scenes/:id preserves cascades and SetNull while allowing plays at other scenes", async () => {
+  const story = await prisma.story.create({ data: { title: "Scene deletion fixture", published: true } });
+  const removed = await prisma.scene.create({ data: { title: "Remove", storyId: story.id } });
+  const kept = await prisma.scene.create({ data: { title: "Keep", isEnding: true, storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: removed.id } });
+  const outgoing = await prisma.choice.create({ data: { label: "Outgoing", fromSceneId: removed.id, toSceneId: kept.id } });
+  const incoming = await prisma.choice.create({ data: { label: "Incoming", fromSceneId: kept.id, toSceneId: removed.id } });
+  const loop = await prisma.choice.create({ data: { label: "Loop", fromSceneId: removed.id, toSceneId: removed.id } });
+  const keptChoice = await prisma.choice.create({ data: { label: "Keep", fromSceneId: kept.id, toSceneId: kept.id } });
+  const play = await prisma.playthrough.create({ data: { storyId: story.id, currentSceneId: kept.id } });
+
+  const response = await fetch(`${baseUrl}/api/scenes/00${removed.id}`, { method: "DELETE" });
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), "");
+  assert.equal(await prisma.scene.findUnique({ where: { id: removed.id } }), null);
+  for (const choice of [outgoing, incoming, loop]) {
+    assert.equal(await prisma.choice.findUnique({ where: { id: choice.id } }), null);
+  }
+  assert.deepEqual(await prisma.scene.findUnique({ where: { id: kept.id } }), kept);
+  assert.deepEqual(await prisma.choice.findUnique({ where: { id: keptChoice.id } }), keptChoice);
+  assert.deepEqual(await prisma.playthrough.findUnique({ where: { id: play.id } }), play);
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), { ...story, published: false });
+  assert.equal((await fetch(`${baseUrl}/api/scenes/${removed.id}`)).status, 404);
+});
+
+test("DELETE /api/scenes/:id returns 409 without deleting relations or changing publication when it is a current scene", async () => {
+  const story = await prisma.story.create({ data: { title: "Protected scene fixture", published: true } });
+  const scene = await prisma.scene.create({ data: { title: "Current", storyId: story.id } });
+  const original = await prisma.story.update({ where: { id: story.id }, data: { startSceneId: scene.id } });
+  const choice = await prisma.choice.create({ data: { label: "Loop", fromSceneId: scene.id, toSceneId: scene.id } });
+  const play = await prisma.playthrough.create({ data: { storyId: story.id, currentSceneId: scene.id } });
+  const response = await fetch(`${baseUrl}/api/scenes/${scene.id}`, { method: "DELETE" });
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "scene is used by an existing playthrough" });
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), original);
+  assert.deepEqual(await prisma.scene.findUnique({ where: { id: scene.id } }), scene);
+  assert.deepEqual(await prisma.choice.findUnique({ where: { id: choice.id } }), choice);
+  assert.deepEqual(await prisma.playthrough.findUnique({ where: { id: play.id } }), play);
+});
+
+test("DELETE /api/scenes/:id keeps a different starting scene and returns the story to draft", async () => {
+  const story = await prisma.story.create({ data: { title: "Non-start deletion", published: true } });
+  const start = await prisma.scene.create({ data: { title: "Start", isEnding: true, storyId: story.id } });
+  const removed = await prisma.scene.create({ data: { title: "Remove", storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: start.id } });
+  const response = await fetch(`${baseUrl}/api/scenes/${removed.id}`, { method: "DELETE" });
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), "");
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), { ...story, startSceneId: start.id, published: false });
+});
+
+test("DELETE /api/scenes/:id rejects malformed IDs", async () => {
+  const count = await prisma.scene.count();
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" });
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid scene id" });
+  }
+  assert.equal(await prisma.scene.count(), count);
+});
+
+test("DELETE /api/scenes/:id maps a missing scene to 404", async () => {
+  const response = await fetch(`${baseUrl}/api/scenes/2147483647`, { method: "DELETE" });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+});
