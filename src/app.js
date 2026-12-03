@@ -114,6 +114,18 @@ app.post("/api/stories/:id/scenes", async (req, res) => {
   res.status(201).json(scene);
 });
 
+app.get("/api/scenes/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid scene id" });
+
+  const scene = await prisma.scene.findUnique({
+    where: { id },
+    include: { choices: { orderBy: { id: "asc" } } },
+  });
+  if (!scene) return res.status(404).json({ error: "record not found" });
+  res.json(scene);
+});
+
 app.patch("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });

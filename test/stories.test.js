@@ -624,3 +624,39 @@ test("graph validation uses persisted scenes and outgoing choices without publis
   assert.deepEqual(validateStoryGraph(connected), { missingStart: false, unreachable: [], deadEnds: [] });
   assert.equal(connected.published, false);
 });
+
+test("GET /api/scenes/:id includes only that scene's outgoing choices in ID order", async () => {
+  const story = await prisma.story.create({ data: { title: "Scene details fixture" } });
+  const first = await prisma.scene.create({ data: { title: "First", storyId: story.id } });
+  const second = await prisma.scene.create({ data: { title: "Second", storyId: story.id } });
+  const third = await prisma.scene.create({ data: { title: "Third", isEnding: true, storyId: story.id } });
+  const outgoingA = await prisma.choice.create({ data: { label: "A", fromSceneId: first.id, toSceneId: second.id } });
+  const outgoingB = await prisma.choice.create({ data: { label: "B", fromSceneId: first.id, toSceneId: third.id } });
+  await prisma.choice.create({ data: { label: "Incoming", fromSceneId: second.id, toSceneId: first.id } });
+
+  const response = await fetch(`${baseUrl}/api/scenes/00${first.id}`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ...first, choices: [outgoingA, outgoingB] });
+});
+
+test("GET /api/scenes/:id returns an empty choices array when no choices leave the scene", async () => {
+  const story = await prisma.story.create({ data: { title: "Empty choices fixture" } });
+  const scene = await prisma.scene.create({ data: { title: "Ending", isEnding: true, storyId: story.id } });
+  const response = await fetch(`${baseUrl}/api/scenes/${scene.id}`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ...scene, choices: [] });
+});
+
+test("GET /api/scenes/:id returns 404 for a missing scene", async () => {
+  const response = await fetch(`${baseUrl}/api/scenes/2147483647`);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+});
+
+test("GET /api/scenes/:id rejects malformed IDs", async () => {
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/scenes/${encodeURIComponent(id)}`);
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid scene id" });
+  }
+});
