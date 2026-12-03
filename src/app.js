@@ -61,8 +61,8 @@ app.patch("/api/stories/:id", async (req, res) => {
     return res.status(400).json({ error: "body must be an object" });
   }
   const fields = Object.keys(req.body);
-  if (fields.length === 0 || fields.some((field) => field !== "title" && field !== "summary")) {
-    return res.status(400).json({ error: "supply only title or summary" });
+  if (fields.length === 0 || fields.some((field) => !["title", "summary", "startSceneId"].includes(field))) {
+    return res.status(400).json({ error: "supply only title, summary or startSceneId" });
   }
 
   const data = {};
@@ -79,7 +79,26 @@ app.patch("/api/stories/:id", async (req, res) => {
     data.summary = req.body.summary;
   }
 
-  const story = await prisma.story.update({ where: { id }, data });
+  if (fields.includes("startSceneId")) {
+    const startSceneId = req.body.startSceneId;
+    if (startSceneId !== null && (!Number.isInteger(startSceneId) || startSceneId < 1 || startSceneId > 2147483647)) {
+      return res.status(400).json({ error: "startSceneId must be a positive integer or null" });
+    }
+    data.startSceneId = startSceneId;
+  }
+
+  const story = await prisma.$transaction(async (tx) => {
+    const original = await tx.story.findUniqueOrThrow({ where: { id }, select: { startSceneId: true } });
+    if (fields.includes("startSceneId")) {
+      if (data.startSceneId !== null) {
+        const scene = await tx.scene.findUniqueOrThrow({ where: { id: data.startSceneId }, select: { storyId: true } });
+        if (scene.storyId !== id) return null;
+      }
+      if (data.startSceneId !== original.startSceneId) data.published = false;
+    }
+    return tx.story.update({ where: { id }, data });
+  });
+  if (!story) return res.status(400).json({ error: "starting scene must belong to this story" });
   res.json(story);
 });
 

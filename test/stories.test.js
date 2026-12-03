@@ -245,8 +245,8 @@ const invalidUpdates = [
   null, [], ["title"], "text", 12, true, {},
   { title: "" }, { title: " \n\t " }, { title: null }, { title: 12 }, { title: [] }, { title: {} },
   { summary: null }, { summary: 12 }, { summary: [] }, { summary: {} },
-  { published: true }, { startSceneId: 1 }, { id: 1 }, { scenes: [] }, { unknown: "value" },
-  { title: "Valid", published: false }, { summary: "Valid", startSceneId: null },
+  { published: true }, { startSceneId: "1" }, { id: 1 }, { scenes: [] }, { unknown: "value" },
+  { title: "Valid", published: false }, { summary: "Valid", startSceneId: "invalid" },
   { title: "Changed", summary: 12 }, { title: "Changed", extra: "value" }, { constructor: "value" },
 ];
 
@@ -788,4 +788,79 @@ test("DELETE /api/scenes/:id maps a missing scene to 404", async () => {
   const response = await fetch(`${baseUrl}/api/scenes/2147483647`, { method: "DELETE" });
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "record not found" });
+});
+
+test("Story PATCH assigns a same-story start, preserves metadata and returns the story to draft", async () => {
+  const story = await prisma.story.create({ data: { title: "Start assignment", summary: "Keep", published: true } });
+  const scene = await prisma.scene.create({ data: { title: "Start", storyId: story.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ startSceneId: scene.id }),
+  });
+  assert.equal(response.status, 200);
+  const expected = { ...story, startSceneId: scene.id, published: false };
+  assert.deepEqual(await response.json(), expected);
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), expected);
+});
+
+test("Story PATCH can clear the start without deleting the scene", async () => {
+  const story = await prisma.story.create({ data: { title: "Clear start", published: true } });
+  const scene = await prisma.scene.create({ data: { title: "Start", storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: scene.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startSceneId: null }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ...story, published: false });
+  assert.deepEqual(await prisma.scene.findUnique({ where: { id: scene.id } }), scene);
+});
+
+test("Story PATCH preserves publication when the start ID is unchanged", async () => {
+  const story = await prisma.story.create({ data: { title: "Unchanged start", published: true } });
+  const scene = await prisma.scene.create({ data: { title: "Start", storyId: story.id } });
+  const original = await prisma.story.update({ where: { id: story.id }, data: { startSceneId: scene.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startSceneId: scene.id }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), original);
+});
+
+test("Story PATCH rejects cross-story starts without partially updating metadata or publication", async () => {
+  const story = await prisma.story.create({ data: { title: "Protected metadata", published: true } });
+  const other = await prisma.story.create({ data: { title: "Foreign scene owner" } });
+  const scene = await prisma.scene.create({ data: { title: "Foreign", storyId: other.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Must not save", startSceneId: scene.id }),
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "starting scene must belong to this story" });
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+});
+
+test("Story PATCH returns 404 for a missing selected scene without changing the story", async () => {
+  const story = await prisma.story.create({ data: { title: "Missing selected scene", published: true } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startSceneId: 2147483647 }),
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+});
+
+test("Story PATCH rejects malformed JSON start IDs and direct publication changes", async () => {
+  const story = await prisma.story.create({ data: { title: "Start validation" } });
+  const bodies = [
+    ...[0, -1, 1.5, "1", true, [], {}, 2147483648, 9007199254740991].map((startSceneId) => ({ startSceneId })),
+    { startSceneId: null, published: true }, { startSceneId: null, published: false },
+  ];
+  for (const body of bodies) {
+    const response = await fetch(`${baseUrl}/api/stories/${story.id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.equal(typeof (await response.json()).error, "string");
+    assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+  }
 });
