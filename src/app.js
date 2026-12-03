@@ -1,5 +1,6 @@
 import express from "express";
 import { prisma } from "./db.js";
+import { validateStoryGraph } from "./story-validation.js";
 
 export const app = express();
 app.use(express.json());
@@ -100,6 +101,27 @@ app.patch("/api/stories/:id", async (req, res) => {
   });
   if (!story) return res.status(400).json({ error: "starting scene must belong to this story" });
   res.json(story);
+});
+
+app.post("/api/stories/:id/publish", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+
+  const result = await prisma.$transaction(async (tx) => {
+    const story = await tx.story.findUniqueOrThrow({
+      where: { id },
+      include: { scenes: { include: { choices: true }, orderBy: { id: "asc" } } },
+    });
+    const details = validateStoryGraph(story);
+    if (details.missingStart || details.unreachable.length > 0 || details.deadEnds.length > 0) {
+      return { details };
+    }
+    return { story: await tx.story.update({ where: { id }, data: { published: true } }) };
+  });
+  if (result.details) {
+    return res.status(409).json({ error: "this story cannot be published", details: result.details });
+  }
+  res.json(result.story);
 });
 
 app.delete("/api/stories/:id", async (req, res) => {

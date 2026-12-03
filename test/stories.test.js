@@ -864,3 +864,106 @@ test("Story PATCH rejects malformed JSON start IDs and direct publication change
     assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
   }
 });
+
+test("POST /api/stories/:id/publish validates a stored graph and persists publication across reconnects", async () => {
+  const story = await prisma.story.create({ data: { title: "Valid publication fixture", summary: "Keep" } });
+  const start = await prisma.scene.create({ data: { title: "Start", storyId: story.id } });
+  const ending = await prisma.scene.create({ data: { title: "Ending", isEnding: true, storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: start.id } });
+  await prisma.choice.create({ data: { label: "Continue", fromSceneId: start.id, toSceneId: ending.id } });
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch(`${baseUrl}/api/stories/00${story.id}/publish`, { method: "POST" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ...story, startSceneId: start.id, published: true });
+  }
+  await prisma.$disconnect();
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}`);
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.equal(saved.published, true);
+  assert.equal(saved.startSceneId, start.id);
+  assert.equal(saved.scenes.length, 2);
+});
+
+test("POST /api/stories/:id/publish accepts reachable cycles without requiring an invented ending rule", async () => {
+  const story = await prisma.story.create({ data: { title: "Cycle publication fixture" } });
+  const first = await prisma.scene.create({ data: { title: "First", storyId: story.id } });
+  const second = await prisma.scene.create({ data: { title: "Second", storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: first.id } });
+  await prisma.choice.createMany({ data: [
+    { label: "Forward", fromSceneId: first.id, toSceneId: second.id },
+    { label: "Back", fromSceneId: second.id, toSceneId: first.id },
+  ] });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/publish`, { method: "POST" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).published, true);
+});
+
+test("POST /api/stories/:id/publish accepts a starting scene that is itself an ending", async () => {
+  const story = await prisma.story.create({ data: { title: "Single scene publication" } });
+  const scene = await prisma.scene.create({ data: { title: "Ending", isEnding: true, storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: scene.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/publish`, { method: "POST" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).published, true);
+});
+
+test("POST /api/stories/:id/publish returns structured unreachable and dead-end details without writing", async () => {
+  const story = await prisma.story.create({ data: { title: "Invalid graph publication" } });
+  const start = await prisma.scene.create({ data: { title: "Unmarked dead end", storyId: story.id } });
+  const orphan = await prisma.scene.create({ data: { title: "Disconnected ending", isEnding: true, storyId: story.id } });
+  const original = await prisma.story.update({ where: { id: story.id }, data: { startSceneId: start.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/publish`, { method: "POST" });
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    error: "this story cannot be published",
+    details: {
+      missingStart: false,
+      unreachable: [{ id: orphan.id, title: orphan.title }],
+      deadEnds: [{ id: start.id, title: start.title }],
+    },
+  });
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), original);
+});
+
+test("POST /api/stories/:id/publish validates server data and preserves either publication state on failure", async () => {
+  for (const published of [false, true]) {
+    const story = await prisma.story.create({ data: { title: "Missing start fixture", published } });
+    const response = await fetch(`${baseUrl}/api/stories/${story.id}/publish`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ published: true, startSceneId: 1, scenes: [{ id: 1, isEnding: true }] }),
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      error: "this story cannot be published", details: { missingStart: true, unreachable: [], deadEnds: [] },
+    });
+    assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+  }
+});
+
+test("POST /api/stories/:id/publish refuses a starting scene outside the story", async () => {
+  const story = await prisma.story.create({ data: { title: "Foreign start fixture" } });
+  const own = await prisma.scene.create({ data: { title: "Own ending", isEnding: true, storyId: story.id } });
+  const other = await prisma.story.create({ data: { title: "Other owner" } });
+  const foreign = await prisma.scene.create({ data: { title: "Foreign ending", isEnding: true, storyId: other.id } });
+  const original = await prisma.story.update({ where: { id: story.id }, data: { startSceneId: foreign.id } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/publish`, { method: "POST" });
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    error: "this story cannot be published",
+    details: { missingStart: true, unreachable: [{ id: own.id, title: own.title }], deadEnds: [] },
+  });
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), original);
+});
+
+test("POST /api/stories/:id/publish rejects malformed IDs and returns 404 for a missing story", async () => {
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/stories/${encodeURIComponent(id)}/publish`, { method: "POST" });
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid story id" });
+  }
+  const response = await fetch(`${baseUrl}/api/stories/2147483647/publish`, { method: "POST" });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+});
