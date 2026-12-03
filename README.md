@@ -24,10 +24,14 @@ The existing seed is development data; the final demonstration story and fronten
 | GET /api/stories | Paginated stories by ascending ID | 200, 400 |
 | POST /api/stories | Create a story | 201, 400 |
 | GET /api/stories/:id | Read a story with its scenes | 200, 400, 404 |
-| PATCH /api/stories/:id | Update title and/or summary | 200, 400, 404 |
+| PATCH /api/stories/:id | Update title, summary and/or starting scene | 200, 400, 404 |
+| DELETE /api/stories/:id | Delete a story unless a playthrough would be removed | 204, 400, 404, 409 |
+| POST /api/stories/:id/publish | Validate the stored graph and publish | 200, 400, 404, 409 |
 | GET /api/stories/:id/scenes | List that story's scenes by ascending ID | 200, 400, 404 |
 | POST /api/stories/:id/scenes | Create a scene belonging to the route's story | 201, 400, 404 |
+| GET /api/scenes/:id | Read a scene with outgoing choices ordered by ID | 200, 400, 404 |
 | PATCH /api/scenes/:id | Update title, body and/or isEnding | 200, 400, 404 |
+| DELETE /api/scenes/:id | Delete a scene unless it is a playthrough's current scene | 204, 400, 404, 409 |
 
 Ordinary responses are JSON records or arrays. Errors use `{"error":"readable message"}`.
 The final 404 middleware precedes the error handler, which maps Prisma P2002 to 409 and P2025 to 404.
@@ -41,10 +45,13 @@ Search and publication filters are not implemented.
 Story and scene IDs must contain only decimal digits and represent a value from 1 to 2147483647.
 Leading zeros are accepted. Signs, spaces, fractions and partially numeric IDs are rejected.
 
-Story PATCH requires a non-empty JSON object containing only `title` and/or `summary`.
+Story PATCH requires a non-empty JSON object containing only `title`, `summary` and/or `startSceneId`.
 For example, `{"title":"New title"}` changes only the title.
 A supplied title must be non-empty text after trimming. Summary must be text and can be empty.
-Fields that are omitted keep their values. Publication and start-scene changes are rejected.
+Fields that are omitted keep their values. Direct changes to published are rejected.
+startSceneId must be a JSON integer from 1 to 2147483647, or null to clear the start.
+A missing story or selected scene returns 404; selecting another story's scene returns 400 without writing.
+For example, `{"startSceneId":2}` assigns scene 2 only if it belongs to the story being updated.
 
 Scene creation requires a non-empty title. Body defaults to empty text; isEnding defaults to false.
 Scene PATCH accepts only title, body and isEnding, preserving omitted fields.
@@ -76,23 +83,37 @@ It expects scenes with their outgoing choices and returns missingStart, unreacha
 The latter two lists identify scenes by id and title. A graph passes when missingStart is false
 and both lists are empty. Iterative depth-first search visits each reachable scene once and handles cycles.
 The work is O(scenes + choices). This function reads data without publishing or modifying it.
-Unit tests and an isolated SQLite integration test cover it. Publication API wiring is still deferred.
+Unit tests and isolated SQLite/HTTP integration tests cover the validator and publication endpoint.
+POST /api/stories/:id/publish reads the graph from the database, not the request body.
+A valid graph returns 200 with published=true. Invalid publication returns 409 and leaves the story unchanged:
 
-## Shared decisions awaiting teammate agreement
+```json
+{"error":"this story cannot be published","details":{"missingStart":false,"unreachable":[{"id":3,"title":"Scene C"}],"deadEnds":[{"id":2,"title":"Scene B"}]}}
+```
 
-The following are the project owner's proposals, not confirmed team decisions:
+## Approved shared contracts and integration status
 
-- GET /api/scenes/:id returns scene fields with outgoing choices. This endpoint is deferred pending agreement.
-- Story/scene deletion returns 409 if an existing playthrough would be affected; otherwise preserve cascades and SetNull.
-- Story PATCH accepts a same-story startSceneId or null; cross-story assignment is rejected.
-- Ordinary PATCH cannot write published. Structural graph edits return published stories to draft,
-  coordinated with Partner B's Choice API and the publication endpoint.
+The owner confirmed teammate approval of all six contracts during Mission 03:
 
-Deletion, start-scene assignment, automatic return to draft and HTTP publication are not implemented yet.
-Current scene creation and updates do not change the story's published flag.
+- Scene details include outgoing choices; Choice CRUD remains Partner B's responsibility.
+- Story deletion returns 409 if a playthrough belongs to that story or references one of its scenes.
+  Scene deletion returns 409 only if a playthrough currently references that scene. Plays at other scenes
+  in the same story do not block scene deletion. Successful deletion returns 204 with no body.
+- Story PATCH allows a same-story starting scene or null.
+- Ordinary PATCH cannot write published.
+- Creating/deleting a scene, changing isEnding, or changing the starting scene returns the story to draft.
+  Text-only edits and assigning an unchanged start/isEnding value preserve publication.
+- Only successful validation through the dedicated publication endpoint sets published=true.
+
+Related checks and writes use Prisma transactions so that a failed operation does not leave a partial update.
 Existing database relationships are unchanged: story deletion cascades to scenes and playthroughs;
 scene deletion cascades to related choices and current playthroughs and sets a removed startSceneId to null.
-These database actions are not exposed through DELETE endpoints while the policy is pending.
+The API playthrough guards run before deletion, preventing those playthrough cascades.
+
+Partner B still needs to apply the agreed return-to-draft behavior to structural Choice mutations,
+including adding, removing or repointing a choice, in the same transaction as the mutation.
+This mission does not implement or modify Choice/Playthrough APIs. Cross-feature publication integrity
+is not considered complete until both partners' operations are integrated and tested together.
 
 ## Backend tests
 
@@ -107,23 +128,26 @@ The committed initial migration is required for the tests and clean-checkout set
 ## Who did what
 
 - Partner A: Jean Remy Iradukunda owns Story, Scene, their editors and publication graph validation.
-  The current Mission 01/02 backend work used Codex assistance as described below; student review is pending.
+  The current Mission 01/02/03 backend work used Codex assistance as described below; student review is pending.
 - Partner B: Azoz-eu (branch abdulaziz) owns Choice, Playthrough, the choice editor and player.
   This mission did not implement those features or verify the teammate's completion status.
 
 ## Level reached, and why
 
-Backend work targets Level 18. A complete grading level is not claimed: shared operations above,
-publication integration, Partner B's features, author/player frontend flows and final delivery checks remain.
+Partner A's Story/Scene CRUD, starting-scene validation, publication and structural invalidation are implemented.
+Backend work targets Level 18. A complete grading level is not claimed: Partner B integration and tests,
+author/player frontend flows and final delivery checks remain.
 
 ## What does not work
 
-The pending operations listed above are unavailable. The frontend remains the original simple story list.
+Partner B's Choice/Playthrough APIs and their publication invalidation have not been integrated here.
+The frontend remains the original simple story list and displays only the first page.
 
-## AI assistance (Missions 01 and 02)
+## AI assistance (Missions 01, 02 and 03)
 
-Codex (OpenAI) generated the story details/updates, ping, pagination, scene listing/creation/updates,
-graph validator, associated automated tests, SQLite ignore-rule additions and this documentation.
+Codex (OpenAI) generated story details/updates/deletion, ping, pagination, scene CRUD, starting-scene
+assignment, graph validation/publication, structural invalidation, associated automated tests,
+SQLite ignore-rule additions and this documentation.
 It executed local checks and reviewed the existing schema and migration. The unchanged migration
 was committed after the owner confirmed teammate approval. The students must review and understand
 the implementation before presenting it; this text does not claim that they manually authored generated code.
