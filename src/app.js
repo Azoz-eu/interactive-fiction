@@ -16,7 +16,19 @@ function parseStoryId(value) {
 }
 
 app.get("/api/stories", async (req, res) => {
-  const stories = await prisma.story.findMany({ orderBy: { id: "asc" } });
+  if (Object.keys(req.query).some((field) =>
+    (field !== "page" && field !== "perPage") || typeof req.query[field] !== "string"
+  )) {
+    return res.status(400).json({ error: "supply only one page and perPage value" });
+  }
+  const page = parseStoryId(req.query.page ?? "1");
+  const perPage = parseStoryId(req.query.perPage ?? "10");
+  const skip = (page - 1) * perPage;
+  if (page === null || perPage === null || perPage > 50 || skip > 2147483647) {
+    return res.status(400).json({ error: "invalid pagination; perPage must be between 1 and 50" });
+  }
+
+  const stories = await prisma.story.findMany({ orderBy: { id: "asc" }, skip, take: perPage });
   res.json(stories);
 });
 

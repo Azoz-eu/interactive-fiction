@@ -306,3 +306,45 @@ test("story creation and updates persist after the Prisma client reconnects", as
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ...created, summary: "Saved summary", scenes: [] });
 });
+
+test("GET /api/stories bounds page size and selects deterministic pages without changing the array response", async () => {
+  const countBefore = await prisma.story.count();
+  const created = [];
+  for (let index = 0; index < 55; index++) {
+    created.push(await prisma.story.create({ data: { title: `Pagination story ${index}` } }));
+  }
+
+  const defaultResponse = await fetch(`${baseUrl}/api/stories`);
+  assert.equal(defaultResponse.status, 200);
+  const defaultPage = await defaultResponse.json();
+  assert.ok(Array.isArray(defaultPage));
+  assert.equal(defaultPage.length, 10);
+
+  const largestResponse = await fetch(`${baseUrl}/api/stories?perPage=50`);
+  assert.equal(largestResponse.status, 200);
+  assert.equal((await largestResponse.json()).length, 50);
+
+  for (let index = 0; index < 2; index++) {
+    const response = await fetch(`${baseUrl}/api/stories?page=${countBefore + index + 1}&perPage=1`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), [created[index]]);
+  }
+
+  const emptyResponse = await fetch(`${baseUrl}/api/stories?page=2147483647&perPage=1`);
+  assert.equal(emptyResponse.status, 200);
+  assert.deepEqual(await emptyResponse.json(), []);
+});
+
+test("GET /api/stories rejects malformed, repeated, unsupported and overflowing query parameters", async () => {
+  const queries = [
+    "page=0", "page=-1", "page=1.5", "page=1abc", "page=1e2", "page=", "page=%201", "page=1%0A",
+    "page=2147483648", "page=2147483647&perPage=50",
+    "perPage=0", "perPage=-1", "perPage=1.5", "perPage=", "perPage=51", "perPage=999",
+    "page=1&page=2", "perPage=1&perPage=2", "page[]=1", "unknown=value",
+  ];
+  for (const query of queries) {
+    const response = await fetch(`${baseUrl}/api/stories?${query}`);
+    assert.equal(response.status, 400, query);
+    assert.equal(typeof (await response.json()).error, "string");
+  }
+});
