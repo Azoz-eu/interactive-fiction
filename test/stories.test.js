@@ -350,6 +350,64 @@ test("GET /api/stories rejects malformed, repeated, unsupported and overflowing 
   }
 });
 
+test("GET /api/stories filters both publication states before applying pagination", async () => {
+  const counts = {
+    true: await prisma.story.count({ where: { published: true } }),
+    false: await prisma.story.count({ where: { published: false } }),
+  };
+  const created = [];
+  for (const published of [false, true, false, true]) {
+    created.push(await prisma.story.create({ data: { title: "Publication filter fixture", published } }));
+  }
+
+  for (const published of [false, true]) {
+    const expected = created.filter((story) => story.published === published);
+    for (let index = 0; index < expected.length; index++) {
+      const response = await fetch(`${baseUrl}/api/stories?published=${published}&page=${counts[published] + index + 1}&perPage=1`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), [expected[index]]);
+    }
+    const response = await fetch(`${baseUrl}/api/stories?published=${published}`);
+    assert.equal(response.status, 200);
+    const stories = await response.json();
+    assert.ok(Array.isArray(stories));
+    assert.ok(stories.length > 0 && stories.length <= 10);
+    assert.ok(stories.every((story) => story.published === published));
+    assert.deepEqual(stories.map((story) => story.id), stories.map((story) => story.id).sort((a, b) => a - b));
+  }
+
+  const response = await fetch(`${baseUrl}/api/stories?published=true&page=2147483647&perPage=1`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+});
+
+test("GET /api/stories preserves the unfiltered list and page bounds with publication filtering", async () => {
+  const expected = await prisma.story.findMany({ orderBy: { id: "asc" }, take: 10 });
+  const response = await fetch(`${baseUrl}/api/stories`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), expected);
+
+  for (const query of ["published=false&perPage=51", "published=true&page=0", "published=true&page=2147483647&perPage=50"]) {
+    const invalid = await fetch(`${baseUrl}/api/stories?${query}`);
+    assert.equal(invalid.status, 400, query);
+    await invalid.json();
+  }
+});
+
+test("GET /api/stories rejects malformed, repeated and nested publication filters without writing", async () => {
+  const count = await prisma.story.count();
+  for (const query of [
+    "published=", "published=True", "published=FALSE", "published=1", "published=0", "published=null",
+    "published=%20true", "published=false%0A", "published=true&published=false", "published=true&published=true",
+    "published[]=true", "published[value]=true", "published=true&unknown=value",
+  ]) {
+    const response = await fetch(`${baseUrl}/api/stories?${query}`);
+    assert.equal(response.status, 400, query);
+    assert.equal(typeof (await response.json()).error, "string");
+  }
+  assert.equal(await prisma.story.count(), count);
+});
+
 test("GET /api/stories/:id/scenes returns only the parent's scenes in ID order", async () => {
   const story = await prisma.story.create({ data: { title: "Scene list story" } });
   const otherStory = await prisma.story.create({ data: { title: "Unrelated story" } });

@@ -18,9 +18,12 @@ function parsePositiveInt(value) {
 
 app.get("/api/stories", async (req, res) => {
   if (Object.keys(req.query).some((field) =>
-    (field !== "page" && field !== "perPage") || typeof req.query[field] !== "string"
+    !["page", "perPage", "published"].includes(field) || typeof req.query[field] !== "string"
   )) {
-    return res.status(400).json({ error: "supply only one page and perPage value" });
+    return res.status(400).json({ error: "supply only one page, perPage and published value" });
+  }
+  if (req.query.published !== undefined && !["true", "false"].includes(req.query.published)) {
+    return res.status(400).json({ error: "published must be true or false" });
   }
   const page = parsePositiveInt(req.query.page ?? "1");
   const perPage = parsePositiveInt(req.query.perPage ?? "10");
@@ -29,7 +32,9 @@ app.get("/api/stories", async (req, res) => {
     return res.status(400).json({ error: "invalid pagination; perPage must be between 1 and 50" });
   }
 
-  const stories = await prisma.story.findMany({ orderBy: { id: "asc" }, skip, take: perPage });
+  const where = {};
+  if (req.query.published !== undefined) where.published = req.query.published === "true";
+  const stories = await prisma.story.findMany({ where, orderBy: { id: "asc" }, skip, take: perPage });
   res.json(stories);
 });
 

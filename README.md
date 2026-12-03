@@ -21,7 +21,7 @@ The existing seed is development data; the final demonstration story and fronten
 | Request | Result | Expected status codes |
 | --- | --- | --- |
 | GET /api/ping | Server liveness only; no database query | 200 |
-| GET /api/stories | Paginated stories by ascending ID | 200, 400 |
+| GET /api/stories | Paginated stories by ascending ID, optionally filtered by publication | 200, 400 |
 | POST /api/stories | Create a story | 201, 400 |
 | GET /api/stories/:id | Read a story with its scenes | 200, 400, 404 |
 | PATCH /api/stories/:id | Update title, summary and/or starting scene | 200, 400, 404 |
@@ -40,7 +40,11 @@ Unexpected errors return 500 without exposing database details.
 Story pagination defaults to `page=1&perPage=10`; `perPage` is limited to 50.
 For example, `GET /api/stories?page=2&perPage=5` returns an array of up to five stories.
 Malformed, repeated or unsupported query parameters and overflowing offsets return 400.
-Search and publication filters are not implemented.
+Optional `published=true` lists published stories; `published=false` lists drafts.
+Omitting the filter lists both. Only those two lowercase values are accepted, once per request.
+Filtering happens in SQLite before pagination, preserving the JSON array response.
+For example, `GET /api/stories?published=true&page=2&perPage=5` returns the second published page.
+Search is not implemented.
 
 Story and scene IDs must contain only decimal digits and represent a value from 1 to 2147483647.
 Leading zeros are accepted. Signs, spaces, fractions and partially numeric IDs are rejected.
@@ -143,11 +147,12 @@ author/player frontend flows and final delivery checks remain.
 Partner B's Choice/Playthrough APIs and their publication invalidation have not been integrated here.
 The frontend remains the original simple story list and displays only the first page.
 
-## AI assistance (Missions 01, 02 and 03)
+## AI assistance (Missions 01, 02, 03 and frontend readiness)
 
 Codex (OpenAI) generated story details/updates/deletion, ping, pagination, scene CRUD, starting-scene
 assignment, graph validation/publication, structural invalidation, associated automated tests,
 SQLite ignore-rule additions and this documentation.
+Codex also generated validated publication filtering and its focused integration tests.
 It executed local checks and reviewed the existing schema and migration. The unchanged migration
 was committed after the owner confirmed teammate approval. The students must review and understand
 the implementation before presenting it; this text does not claim that they manually authored generated code.
