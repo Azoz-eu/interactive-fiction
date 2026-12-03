@@ -38,6 +38,36 @@ app.get("/api/stories/:id", async (req, res) => {
   res.json(story);
 });
 
+app.patch("/api/stories/:id", async (req, res) => {
+  const id = parseStoryId(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length === 0 || fields.some((field) => field !== "title" && field !== "summary")) {
+    return res.status(400).json({ error: "supply only title or summary" });
+  }
+
+  const data = {};
+  if (fields.includes("title")) {
+    if (typeof req.body.title !== "string" || req.body.title.trim() === "") {
+      return res.status(400).json({ error: "title must be non-empty text" });
+    }
+    data.title = req.body.title.trim();
+  }
+  if (fields.includes("summary")) {
+    if (typeof req.body.summary !== "string") {
+      return res.status(400).json({ error: "summary must be text" });
+    }
+    data.summary = req.body.summary;
+  }
+
+  const story = await prisma.story.update({ where: { id }, data });
+  res.json(story);
+});
+
 // 404 layer first, error handler last.
 app.use((req, res) => res.status(404).json({ error: "not found" }));
 
