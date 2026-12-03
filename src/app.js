@@ -167,9 +167,12 @@ app.post("/api/stories/:id/scenes", async (req, res) => {
     return res.status(400).json({ error: "title is required, body must be text, isEnding must be a boolean" });
   }
 
-  const story = await prisma.story.findUnique({ where: { id }, select: { id: true } });
-  if (!story) return res.status(404).json({ error: "record not found" });
-  const scene = await prisma.scene.create({ data: { title: title.trim(), body, isEnding, storyId: id } });
+  const scene = await prisma.$transaction(async (tx) => {
+    await tx.story.findUniqueOrThrow({ where: { id }, select: { id: true } });
+    const created = await tx.scene.create({ data: { title: title.trim(), body, isEnding, storyId: id } });
+    await tx.story.update({ where: { id }, data: { published: false } });
+    return created;
+  });
   res.status(201).json(scene);
 });
 
@@ -217,7 +220,14 @@ app.patch("/api/scenes/:id", async (req, res) => {
     data.isEnding = req.body.isEnding;
   }
 
-  const scene = await prisma.scene.update({ where: { id }, data });
+  const scene = await prisma.$transaction(async (tx) => {
+    const original = await tx.scene.findUniqueOrThrow({ where: { id }, select: { storyId: true, isEnding: true } });
+    const updated = await tx.scene.update({ where: { id }, data });
+    if (fields.includes("isEnding") && data.isEnding !== original.isEnding) {
+      await tx.story.update({ where: { id: original.storyId }, data: { published: false } });
+    }
+    return updated;
+  });
   res.json(scene);
 });
 
