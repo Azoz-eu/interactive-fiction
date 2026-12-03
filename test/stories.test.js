@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateStoryGraph } from "../src/story-validation.js";
+import { api } from "../public/api.js";
 
 const projectDirectory = fileURLToPath(new URL("../", import.meta.url));
 const prismaCli = join(projectDirectory, "node_modules/prisma/build/index.js");
@@ -54,6 +55,27 @@ test("GET /api/ping returns server liveness JSON", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /application\/json/);
   assert.deepEqual(await response.json(), { ok: true });
+});
+
+test("the frontend Fetch helper supports saving records, HTTP errors and empty deletion responses", async () => {
+  const story = await api(`${baseUrl}/api/stories`, { method: "POST", body: { title: "Frontend fixture" } });
+  const saved = await api(`${baseUrl}/api/stories/${story.id}`, { method: "PATCH", body: { summary: "Saved through Fetch" } });
+  assert.equal(saved.summary, "Saved through Fetch");
+  assert.equal(saved.title, story.title);
+  const details = await api(`${baseUrl}/api/stories/${story.id}`);
+  assert.deepEqual(details, { ...saved, scenes: [] });
+  assert.equal(await api(`${baseUrl}/api/stories/${story.id}`, { method: "DELETE" }), null);
+  await assert.rejects(api(`${baseUrl}/api/stories/${story.id}`), { message: "record not found" });
+});
+
+test("the frontend Fetch helper preserves structured publication diagnostics", async () => {
+  const story = await prisma.story.create({ data: { title: "Frontend validation fixture" } });
+  await assert.rejects(api(`${baseUrl}/api/stories/${story.id}/publish`, { method: "POST" }), (error) => {
+    assert.equal(error.message, "this story cannot be published");
+    assert.deepEqual(error.details, { missingStart: true, unreachable: [], deadEnds: [] });
+    return true;
+  });
+  assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).published, false);
 });
 
 test("the migrated test database matches the Prisma schema", () => {

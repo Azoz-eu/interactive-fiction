@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scene editor | Interactive Fiction</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header"><a class="brand" href="index.html">Interactive Fiction</a><span>Author workspace</span></header>
+  <main id="main">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="index.html">Story library</a> / <a id="story-link" hidden>Story editor</a> / Scene editor</nav>
+    <div class="page-heading">
+      <div><h1 id="heading">Scene editor</h1><p class="lead" id="story-name">Write one moment in your story.</p></div>
+      <span id="publication" class="badge" hidden></span>
+    </div>
+    <p id="status" class="message" role="status" aria-live="polite">Loading scene...</p>
+    <div id="editor" class="workspace" hidden>
+      <section class="panel" aria-labelledby="scene-heading">
+        <h2 id="scene-heading">Scene details</h2>
+        <form id="scene-form">
+          <fieldset>
+            <label for="title">Title</label><input id="title" name="title" required>
+            <label for="body">Scene text</label><textarea id="body" class="scene-body" name="body" rows="12"></textarea>
+            <label class="check-label"><input type="checkbox" name="isEnding"> This scene is an ending</label>
+            <p class="hint">Changing ending status returns the story to draft. Text-only edits preserve its publication status.</p>
+            <button>Save scene</button>
+          </fieldset>
+        </form>
+      </section>
+      <aside>
+        <section id="choices" class="panel reserved" aria-labelledby="choices-heading">
+          <h2 id="choices-heading">Choices</h2>
+          <p>The Choice editor will appear here after team integration.</p>
+        </section>
+        <section class="panel" aria-labelledby="delete-heading">
+          <h2 id="delete-heading">Delete scene</h2>
+          <p>This removes connected choices and clears the starting scene if selected. A scene currently used by a playthrough cannot be deleted.</p>
+          <button id="delete" class="danger">Delete scene</button>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer>Interactive Fiction <span>Scene editor</span></footer>
+  <script type="module" src="scene.js"></script>
+</body>
+</html>
