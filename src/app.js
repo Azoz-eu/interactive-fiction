@@ -5,6 +5,9 @@ export const app = express();
 app.use(express.json());
 app.use(express.static("public"));
 
+// Server liveness only; this does not query the database.
+app.get("/api/ping", (req, res) => res.json({ ok: true }));
+
 function parseStoryId(value) {
   if (value === "" || /[^0-9]/.test(value)) return null;
   const id = Number(value);

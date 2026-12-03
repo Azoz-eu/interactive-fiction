@@ -48,6 +48,13 @@ after(async () => {
   else process.env.DATABASE_URL = previousDatabaseUrl;
 });
 
+test("GET /api/ping returns server liveness JSON", async () => {
+  const response = await fetch(`${baseUrl}/api/ping`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.deepEqual(await response.json(), { ok: true });
+});
+
 test("the migrated test database matches the Prisma schema", () => {
   const result = execFileSync(process.execPath, [
     prismaCli, "migrate", "diff",
