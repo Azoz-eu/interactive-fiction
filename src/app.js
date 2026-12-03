@@ -93,6 +93,27 @@ app.get("/api/stories/:id/scenes", async (req, res) => {
   res.json(scenes);
 });
 
+app.post("/api/stories/:id/scenes", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  if (Object.keys(req.body).some((field) => !["title", "body", "isEnding"].includes(field))) {
+    return res.status(400).json({ error: "supply only title, body or isEnding" });
+  }
+  const { title, body = "", isEnding = false } = req.body;
+  if (typeof title !== "string" || title.trim() === "" || typeof body !== "string" || typeof isEnding !== "boolean") {
+    return res.status(400).json({ error: "title is required, body must be text, isEnding must be a boolean" });
+  }
+
+  const story = await prisma.story.findUnique({ where: { id }, select: { id: true } });
+  if (!story) return res.status(404).json({ error: "record not found" });
+  const scene = await prisma.scene.create({ data: { title: title.trim(), body, isEnding, storyId: id } });
+  res.status(201).json(scene);
+});
+
 // 404 layer first, error handler last.
 app.use((req, res) => res.status(404).json({ error: "not found" }));
 

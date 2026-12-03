@@ -381,3 +381,96 @@ test("GET /api/stories/:id/scenes rejects malformed parent IDs", async () => {
     assert.deepEqual(await response.json(), { error: "invalid story id" });
   }
 });
+
+test("POST /api/stories/:id/scenes creates and persists a scene owned by the route's story", async () => {
+  const story = await prisma.story.create({ data: { title: "Create scene parent" } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "  The exit  ", body: "  You made it.  ", isEnding: true }),
+  });
+  assert.equal(response.status, 201);
+  const scene = await response.json();
+  assert.deepEqual(scene, { id: scene.id, title: "The exit", body: "  You made it.  ", isEnding: true, storyId: story.id });
+  assert.deepEqual(await prisma.scene.findUnique({ where: { id: scene.id } }), scene);
+  const listResponse = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`);
+  assert.equal(listResponse.status, 200);
+  assert.deepEqual(await listResponse.json(), [scene]);
+});
+
+test("POST /api/stories/:id/scenes defaults body and isEnding", async () => {
+  const story = await prisma.story.create({ data: { title: "Default scene parent" } });
+  const response = await fetch(`${baseUrl}/api/stories/00${story.id}/scenes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Beginning" }),
+  });
+  assert.equal(response.status, 201);
+  const scene = await response.json();
+  assert.equal(scene.body, "");
+  assert.equal(scene.isEnding, false);
+  assert.equal(scene.storyId, story.id);
+});
+
+test("POST /api/stories/:id/scenes rejects invalid bodies and client-supplied ownership without writing", async () => {
+  const story = await prisma.story.create({ data: { title: "Validation parent" } });
+  const count = await prisma.scene.count();
+  const bodies = [
+    undefined, null, [], "text", 12, true, {},
+    { title: "" }, { title: " \n\t " }, { title: null }, { title: 12 }, { title: [] },
+    { title: "Scene", body: null }, { title: "Scene", body: 12 }, { title: "Scene", body: [] },
+    { title: "Scene", isEnding: "false" }, { title: "Scene", isEnding: 0 }, { title: "Scene", isEnding: null },
+    { title: "Scene", storyId: story.id }, { title: "Scene", id: 1 }, { title: "Scene", choices: [] },
+    { title: "Scene", unknown: true },
+  ];
+  for (const body of bodies) {
+    const response = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.equal(typeof (await response.json()).error, "string");
+  }
+  assert.equal(await prisma.scene.count(), count);
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+});
+
+test("POST /api/stories/:id/scenes rejects malformed parent IDs without writing", async () => {
+  const count = await prisma.scene.count();
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/stories/${encodeURIComponent(id)}/scenes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Scene" }),
+    });
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid story id" });
+  }
+  assert.equal(await prisma.scene.count(), count);
+});
+
+test("POST /api/stories/:id/scenes returns 404 for a missing parent", async () => {
+  const count = await prisma.scene.count();
+  const response = await fetch(`${baseUrl}/api/stories/2147483647/scenes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Scene" }),
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+  assert.equal(await prisma.scene.count(), count);
+});
+
+test("POST /api/stories/:id/scenes sends malformed JSON to the existing error middleware", async () => {
+  const story = await prisma.story.create({ data: { title: "Malformed JSON parent" } });
+  const count = await prisma.scene.count();
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: '{"title":',
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid JSON" });
+  assert.equal(await prisma.scene.count(), count);
+});
