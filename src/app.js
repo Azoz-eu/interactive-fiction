@@ -8,7 +8,7 @@ app.use(express.static("public"));
 // Server liveness only; this does not query the database.
 app.get("/api/ping", (req, res) => res.json({ ok: true }));
 
-function parseStoryId(value) {
+function parsePositiveInt(value) {
   if (value === "" || /[^0-9]/.test(value)) return null;
   const id = Number(value);
   // Prisma Int is a signed 32-bit integer.
@@ -21,8 +21,8 @@ app.get("/api/stories", async (req, res) => {
   )) {
     return res.status(400).json({ error: "supply only one page and perPage value" });
   }
-  const page = parseStoryId(req.query.page ?? "1");
-  const perPage = parseStoryId(req.query.perPage ?? "10");
+  const page = parsePositiveInt(req.query.page ?? "1");
+  const perPage = parsePositiveInt(req.query.perPage ?? "10");
   const skip = (page - 1) * perPage;
   if (page === null || perPage === null || perPage > 50 || skip > 2147483647) {
     return res.status(400).json({ error: "invalid pagination; perPage must be between 1 and 50" });
@@ -42,7 +42,7 @@ app.post("/api/stories", async (req, res) => {
 });
 
 app.get("/api/stories/:id", async (req, res) => {
-  const id = parseStoryId(req.params.id);
+  const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid story id" });
 
   const story = await prisma.story.findUnique({
@@ -54,7 +54,7 @@ app.get("/api/stories/:id", async (req, res) => {
 });
 
 app.patch("/api/stories/:id", async (req, res) => {
-  const id = parseStoryId(req.params.id);
+  const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid story id" });
 
   if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
@@ -81,6 +81,16 @@ app.patch("/api/stories/:id", async (req, res) => {
 
   const story = await prisma.story.update({ where: { id }, data });
   res.json(story);
+});
+
+app.get("/api/stories/:id/scenes", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+
+  const story = await prisma.story.findUnique({ where: { id }, select: { id: true } });
+  if (!story) return res.status(404).json({ error: "record not found" });
+  const scenes = await prisma.scene.findMany({ where: { storyId: id }, orderBy: { id: "asc" } });
+  res.json(scenes);
 });
 
 // 404 layer first, error handler last.

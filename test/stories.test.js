@@ -348,3 +348,36 @@ test("GET /api/stories rejects malformed, repeated, unsupported and overflowing 
     assert.equal(typeof (await response.json()).error, "string");
   }
 });
+
+test("GET /api/stories/:id/scenes returns only the parent's scenes in ID order", async () => {
+  const story = await prisma.story.create({ data: { title: "Scene list story" } });
+  const otherStory = await prisma.story.create({ data: { title: "Unrelated story" } });
+  const first = await prisma.scene.create({ data: { title: "First scene", storyId: story.id } });
+  const second = await prisma.scene.create({ data: { title: "Second scene", storyId: story.id } });
+  await prisma.scene.create({ data: { title: "Unrelated scene", storyId: otherStory.id } });
+
+  const response = await fetch(`${baseUrl}/api/stories/00${story.id}/scenes`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), [first, second]);
+});
+
+test("GET /api/stories/:id/scenes returns an empty array for an existing story without scenes", async () => {
+  const story = await prisma.story.create({ data: { title: "No scenes" } });
+  const response = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+});
+
+test("GET /api/stories/:id/scenes returns 404 for a missing parent story", async () => {
+  const response = await fetch(`${baseUrl}/api/stories/2147483647/scenes`);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+});
+
+test("GET /api/stories/:id/scenes rejects malformed parent IDs", async () => {
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/stories/${encodeURIComponent(id)}/scenes`);
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid story id" });
+  }
+});
