@@ -83,6 +83,24 @@ app.patch("/api/stories/:id", async (req, res) => {
   res.json(story);
 });
 
+app.delete("/api/stories/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+
+  const deleted = await prisma.$transaction(async (tx) => {
+    await tx.story.findUniqueOrThrow({ where: { id }, select: { id: true } });
+    const play = await tx.playthrough.findFirst({
+      where: { OR: [{ storyId: id }, { currentScene: { storyId: id } }] },
+      select: { id: true },
+    });
+    if (play) return false;
+    await tx.story.delete({ where: { id } });
+    return true;
+  });
+  if (!deleted) return res.status(409).json({ error: "story has an existing playthrough" });
+  res.status(204).end();
+});
+
 app.get("/api/stories/:id/scenes", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid story id" });
