@@ -114,6 +114,42 @@ app.post("/api/stories/:id/scenes", async (req, res) => {
   res.status(201).json(scene);
 });
 
+app.patch("/api/scenes/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid scene id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length === 0 || fields.some((field) => !["title", "body", "isEnding"].includes(field))) {
+    return res.status(400).json({ error: "supply only title, body or isEnding" });
+  }
+
+  const data = {};
+  if (fields.includes("title")) {
+    if (typeof req.body.title !== "string" || req.body.title.trim() === "") {
+      return res.status(400).json({ error: "title must be non-empty text" });
+    }
+    data.title = req.body.title.trim();
+  }
+  if (fields.includes("body")) {
+    if (typeof req.body.body !== "string") {
+      return res.status(400).json({ error: "body must be text" });
+    }
+    data.body = req.body.body;
+  }
+  if (fields.includes("isEnding")) {
+    if (typeof req.body.isEnding !== "boolean") {
+      return res.status(400).json({ error: "isEnding must be a boolean" });
+    }
+    data.isEnding = req.body.isEnding;
+  }
+
+  const scene = await prisma.scene.update({ where: { id }, data });
+  res.json(scene);
+});
+
 // 404 layer first, error handler last.
 app.use((req, res) => res.status(404).json({ error: "not found" }));
 
