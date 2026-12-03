@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateStoryGraph } from "../src/story-validation.js";
 
 const projectDirectory = fileURLToPath(new URL("../", import.meta.url));
 const prismaCli = join(projectDirectory, "node_modules/prisma/build/index.js");
@@ -596,4 +597,30 @@ test("scene creation and updates persist after reconnecting to SQLite", async ()
   const response = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), [updated]);
+});
+
+test("graph validation uses persisted scenes and outgoing choices without publishing the story", async () => {
+  const story = await prisma.story.create({ data: { title: "Graph fixture" } });
+  const start = await prisma.scene.create({ data: { title: "Start", storyId: story.id } });
+  const ending = await prisma.scene.create({ data: { title: "Ending", isEnding: true, storyId: story.id } });
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: start.id } });
+
+  const disconnected = await prisma.story.findUnique({
+    where: { id: story.id },
+    include: { scenes: { include: { choices: true }, orderBy: { id: "asc" } } },
+  });
+  assert.deepEqual(validateStoryGraph(disconnected), {
+    missingStart: false,
+    unreachable: [{ id: ending.id, title: ending.title }],
+    deadEnds: [{ id: start.id, title: start.title }],
+  });
+
+  // Choice records here are test fixtures, not a Choice API implementation.
+  await prisma.choice.create({ data: { label: "Continue", fromSceneId: start.id, toSceneId: ending.id } });
+  const connected = await prisma.story.findUnique({
+    where: { id: story.id },
+    include: { scenes: { include: { choices: true }, orderBy: { id: "asc" } } },
+  });
+  assert.deepEqual(validateStoryGraph(connected), { missingStart: false, unreachable: [], deadEnds: [] });
+  assert.equal(connected.published, false);
 });
