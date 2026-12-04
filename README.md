@@ -14,13 +14,15 @@ npm.cmd start        # http://localhost:3000
 Setup generates the Prisma client, applies the committed migrations and seeds an empty database.
 The CLI and application use `DATABASE_URL`, defaulting to `file:./dev.db`.
 The application is a reusable fiction engine: stories, scenes and choices come from the database.
-The existing seed is development data; the final demonstration story, illustrations and public homepage are a later phase.
+The existing seed is development data; final narrative production and illustrations are a later phase.
 
 For browser acceptance, use the isolated demonstration command after dependencies and the Prisma client
 have been installed/generated:
 
 ```powershell
 npm.cmd run demo    # http://127.0.0.1:3105
+# Add the isolated six-scene visual fixture as well:
+npm.cmd run demo -- --visual
 ```
 
 Each launch creates a fresh SQLite database under ignored `node_modules/.cache`, applies the existing
@@ -157,25 +159,31 @@ author/player frontend flows and final delivery checks remain.
 ## What does not work
 
 Partner B's Choice/Playthrough APIs and their publication invalidation have not been integrated here.
-The Choice editor and player remain integration work. The public cinematic homepage is a later phase.
+The production Choice editor and player remain integration work. Authentication, server authorization,
+image storage and persistent honour are not implemented. Mission 06 provides labelled visual prototypes.
 
 ## Author frontend
 
-Open `/` for the responsive story library, publication filter, pagination and story creation.
+Open `/` for the public published-story homepage and library. Use `/demo.html` to explicitly open a
+simulated Author session, then `/author.html` for publication filters, pagination and story creation.
+This client-side session changes navigation only; the server does not enforce account permissions yet.
 Each story opens `/story.html?id=ID` for details, same-story starting-scene selection, scene creation,
 publication diagnostics and protected deletion. `/scene.html?id=ID` edits scene text and ending status,
 and supports protected deletion. Failed requests keep form values; saves disable action controls while pending.
 Unsaved story/scene changes trigger the browser's navigation warning. Publication requires saving story changes first.
 
-The architecture uses static HTML pages with one ES module each (`list.js`, `story.js`, `scene.js`).
+The architecture uses static HTML pages with ES modules (`home.js`, `list.js`, `story.js`, `scene.js`).
 `api.js` centralizes Fetch and JSON error handling; `ui.js` contains small shared DOM helpers;
-`styles.css` provides the shared responsive layout. Author text is rendered with textContent, not HTML.
+`theme.css` provides shared palette, typography, focus and control styles; `studio.css`, `home.css`,
+`auth.css` and `reader.css` provide page layouts. `styles.css` remains as the earlier stylesheet.
+Author text is rendered with textContent, not HTML.
 No framework, build step, additional dependency or external font is required.
 Filtered pagination uses the existing array length: a full page permits Next; an empty final page permits Previous.
 The API does not provide total counts, and changing the filter returns to page 1.
 
 The Scene page reserves `#choices` with `data-scene-id`. Partner B's module initialization and refresh contract
-still need agreement before that container is wired. It currently has no Choice or Playthrough operations.
+still need agreement before that container is wired. Disabled Choice controls are visual handoff examples.
+It currently has no Choice or Playthrough operations.
 These are author interfaces; published filtering is discovery support, not access control.
 
 Mission 05 exercised the author workflows in a real browser at 1440 x 900 and 390 x 844, including
@@ -188,7 +196,31 @@ The complete native suite passed 151 tests. All 15 JavaScript files passed synta
 passed. Browser acceptance is a performed walkthrough, not an automated DOM test suite or physical-device test.
 See [frontend acceptance](docs/frontend-acceptance.md) for the actual cases, evidence and integration limits.
 
-## AI assistance (Missions 01, 02, 03 and frontend readiness)
+## Mission 06 visual previews
+
+| URL | Behavior |
+| --- | --- |
+| `/` or `/index.html` | Dynamic published-story discovery, featured first record, pagination and retry |
+| `/author.html` | Real Story CRUD library inside an explicitly simulated Author session |
+| `/story.html?id=ID` | Real Story configuration, starting scene and publication diagnostics |
+| `/scene.html?id=ID` | Real Scene editing, temporary local image preview, read-only Choice handoff |
+| `/reader.html?demo=1` | Isolated branching visual demo with six scenes and two endings |
+| `/reader.html?story=ID` or `?scene=ID` | Read-only real API preview; no real player movement |
+| `/login.html`, `/register.html` | Mock forms with fixed sample passwords; no real authentication |
+| `/login.html?expired=1`, `/403.html`, `/demo.html` | Session-expiry/permission prototypes and explicit test controls |
+
+Demo progress/roles use sessionStorage for this tab only. Honour is a sample visual value. File previews
+use object URLs and disappear on reload; images are not uploaded or saved. The six-scene fixture is generic
+development content, not the final story. No Red Dead Redemption assets are included.
+
+Mission 06 reran the native suite: **153 passed, 0 failed, 0 skipped**. All 23 JavaScript files passed
+syntax checks; Prisma validation and git diff --check passed. Desktop walkthroughs and responsive geometry
+checks ran in a real browser. Browser capture/input failures left mobile screenshots, complete keyboard
+acceptance and reliable fullscreen entry/exit verification incomplete. This is not a full acceptance pass.
+See [Mission 06 acceptance](docs/mission06-acceptance.md), [design QA](design-qa.md) and
+[frontend integration plan](docs/frontend-integration-plan.md) before approving the milestone.
+
+## AI assistance (Missions 01–06)
 
 Codex (OpenAI) generated story details/updates/deletion, ping, pagination, scene CRUD, starting-scene
 assignment, graph validation/publication, structural invalidation, associated automated tests,
@@ -197,6 +229,11 @@ Codex also generated validated publication filtering and its focused integration
 It generated the responsive author library, Story/Scene editor pages and their vanilla JavaScript modules.
 During Mission 05 it performed the browser walkthrough, added the isolated demo command, fixed the observed
 mobile overflow and recorded acceptance results. Screenshots contain only seed/synthetic demonstration data.
+During Mission 06 Codex generated the shared cinematic styles, public homepage, revised Studio, mock auth
+screens, isolated reader design demonstration, neutral geometric placeholder and integration documentation.
+It added two native regression tests and executed browser interactions. Remaining browser verification
+limits are recorded explicitly; student review and explanation remain required. This is not a claim that
+the students manually authored generated code or that Partner B's production features were implemented.
 It executed local checks and reviewed the existing schema and migration. The unchanged migration
 was committed after the owner confirmed teammate approval. The students must review and understand
 the implementation before presenting it; this text does not claim that they manually authored generated code.
