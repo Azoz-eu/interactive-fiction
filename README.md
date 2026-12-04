@@ -16,6 +16,18 @@ The CLI and application use `DATABASE_URL`, defaulting to `file:./dev.db`.
 The application is a reusable fiction engine: stories, scenes and choices come from the database.
 The existing seed is development data; the final demonstration story, illustrations and public homepage are a later phase.
 
+For browser acceptance, use the isolated demonstration command after dependencies and the Prisma client
+have been installed/generated:
+
+```powershell
+npm.cmd run demo    # http://127.0.0.1:3105
+```
+
+Each launch creates a fresh SQLite database under ignored `node_modules/.cache`, applies the existing
+migration and runs the existing seed. It sets DATABASE_URL before importing the seed/app/client and uses
+RUST_LOG=info. It binds only to loopback and leaves the demo database available for inspection.
+It does not use or reset dev.db. Stop a foreground demo with Ctrl+C; PORT can select a different local port.
+
 ## Backend API
 
 | Request | Result | Expected status codes |
@@ -166,10 +178,15 @@ The Scene page reserves `#choices` with `data-scene-id`. Partner B's module init
 still need agreement before that container is wired. It currently has no Choice or Playthrough operations.
 These are author interfaces; published filtering is discovery support, not access control.
 
-Before a reviewed frontend push, check the desktop and mobile layouts, keyboard navigation,
-create/edit/start/publish/delete workflow, failed-request form preservation and protected deletion in a browser.
-Browser acceptance is still pending: the restricted preview was unreachable. Backend integration tests and
-JavaScript syntax checks do not verify page rendering or DOM interactions.
+Mission 05 exercised the author workflows in a real browser at 1440 x 900 and 390 x 844, including
+pagination/filtering, publication diagnostics, protected deletion, persistence and failed-request recovery.
+A long unbroken story title exposed narrow-screen overflow; text wrapping and shrinkable containers fix it.
+Shared color variables and --font-body/--font-heading allow Partner B to reuse the typography and controls.
+The player layout and Choice module remain Partner B's work.
+
+The complete native suite passed 151 tests. All 15 JavaScript files passed syntax checks, and Prisma validation
+passed. Browser acceptance is a performed walkthrough, not an automated DOM test suite or physical-device test.
+See [frontend acceptance](docs/frontend-acceptance.md) for the actual cases, evidence and integration limits.
 
 ## AI assistance (Missions 01, 02, 03 and frontend readiness)
 
@@ -178,6 +195,8 @@ assignment, graph validation/publication, structural invalidation, associated au
 SQLite ignore-rule additions and this documentation.
 Codex also generated validated publication filtering and its focused integration tests.
 It generated the responsive author library, Story/Scene editor pages and their vanilla JavaScript modules.
+During Mission 05 it performed the browser walkthrough, added the isolated demo command, fixed the observed
+mobile overflow and recorded acceptance results. Screenshots contain only seed/synthetic demonstration data.
 It executed local checks and reviewed the existing schema and migration. The unchanged migration
 was committed after the owner confirmed teammate approval. The students must review and understand
 the implementation before presenting it; this text does not claim that they manually authored generated code.
