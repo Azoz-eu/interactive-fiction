@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Story editor | Interactive Fiction</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header"><a class="brand" href="index.html">Interactive Fiction</a><span>Author workspace</span></header>
+  <main id="main">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="index.html">Story library</a> / Story editor</nav>
+    <div class="page-heading">
+      <div><h1 id="heading">Story editor</h1><p class="lead">Shape the story, then bring its scenes together.</p></div>
+      <span id="publication" class="badge" hidden></span>
+    </div>
+    <p id="status" class="message" role="status" aria-live="polite">Loading story...</p>
+    <div id="editor" class="workspace" hidden>
+      <div>
+        <section class="panel" aria-labelledby="details-heading">
+          <h2 id="details-heading">Story details</h2>
+          <form id="story-form">
+            <fieldset>
+              <label for="title">Title</label><input id="title" name="title" required>
+              <label for="summary">Summary</label><textarea id="summary" name="summary" rows="4"></textarea>
+              <label for="start">Starting scene</label><select id="start" name="startSceneId"></select>
+              <p class="hint">Changing the starting scene returns a published story to draft.</p>
+              <button>Save story</button>
+            </fieldset>
+          </form>
+        </section>
+        <section class="panel" aria-labelledby="scenes-heading">
+          <h2 id="scenes-heading">Scenes</h2>
+          <ul id="scenes" class="item-list"></ul>
+          <form id="scene-form">
+            <fieldset>
+              <label for="scene-title">New scene title</label>
+              <input id="scene-title" name="title" required>
+              <button>Add scene</button>
+            </fieldset>
+          </form>
+          <p class="hint">Adding or removing scenes returns the story to draft.</p>
+        </section>
+      </div>
+      <aside>
+        <section class="panel" aria-labelledby="publish-heading">
+          <h2 id="publish-heading">Publication</h2>
+          <p>Choose a starting scene, connect every scene and resolve any dead ends before publishing.</p>
+          <button id="publish">Validate and publish</button>
+          <div id="validation" aria-live="polite"></div>
+        </section>
+        <section class="panel" aria-labelledby="delete-heading">
+          <h2 id="delete-heading">Delete story</h2>
+          <p>This also removes its scenes and choices. Stories with an affected playthrough cannot be deleted.</p>
+          <button id="delete" class="danger">Delete story</button>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer>Interactive Fiction <span>Story editor</span></footer>
+  <script type="module" src="story.js"></script>
+</body>
+</html>

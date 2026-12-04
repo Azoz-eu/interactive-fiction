@@ -1,14 +1,59 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Stories</title></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Story library | Interactive Fiction</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
 <body>
-  <h1>Stories</h1>
-  <form id="create">
-    <label>Title <input name="title" required></label>
-    <button>Create</button>
-  </form>
-  <p id="status" aria-live="polite"></p>
-  <ul id="list"></ul>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="index.html">Interactive Fiction</a>
+    <span>Author workspace</span>
+  </header>
+  <main id="main">
+    <div class="page-heading">
+      <div><h1>Your story library</h1><p class="lead">A place to shape scenes and connect beginnings to endings.</p></div>
+      <a class="button secondary" href="#create">New story</a>
+    </div>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="library-heading">
+        <div class="section-heading">
+          <h2 id="library-heading">Stories</h2>
+          <label class="inline-label">Show
+            <select id="filter">
+              <option value="">All stories</option>
+              <option value="false">Drafts</option>
+              <option value="true">Published</option>
+            </select>
+          </label>
+        </div>
+        <p id="status" class="message" role="status" aria-live="polite"></p>
+        <ul id="list" class="item-list"></ul>
+        <nav class="pagination" aria-label="Story pages">
+          <button id="previous" class="secondary" disabled>Previous</button>
+          <span id="page">Page 1</span>
+          <button id="next" class="secondary" disabled>Next</button>
+        </nav>
+      </section>
+      <aside>
+        <section class="panel" aria-labelledby="create-heading">
+          <h2 id="create-heading">Start a story</h2>
+          <p>Give it a title. You can add scenes and choose the starting scene next.</p>
+          <form id="create">
+            <label for="title">Title</label>
+            <input id="title" name="title" required>
+            <label for="summary">Summary</label>
+            <textarea id="summary" name="summary" rows="3"></textarea>
+            <button>Create story</button>
+          </form>
+          <p id="create-status" class="message" role="status" aria-live="polite"></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer>Interactive Fiction <span>A workspace for stories with choices.</span></footer>
   <script type="module" src="list.js"></script>
 </body>
 </html>
