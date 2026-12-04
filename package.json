@@ -5,6 +5,7 @@
   "scripts": {
     "setup": "prisma generate && prisma migrate deploy && node prisma/seed.js",
     "start": "node src/server.js",
+    "demo": "node scripts/demo.mjs",
     "test": "node --test --test-concurrency=1"
   },
   "dependencies": {
