@@ -1,0 +1,28 @@
+.featured { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr); min-height: 580px; border-bottom: 1px solid var(--line); }
+.featured-copy { align-self: center; padding: 3.5rem 2rem 3.5rem max(1.25rem, calc((100vw - 1280px) / 2)); }
+.featured-copy h1 { font-size: clamp(2.7rem, 5vw, 5rem); max-width: 13ch; }
+.lead { color: var(--muted); font-size: 1.1rem; line-height: 1.8; max-width: 50ch; }
+.featured-art { min-height: 100%; aspect-ratio: auto; border: 0; border-left: 1px solid #7d6a4e; border-radius: 0; }
+.home-content { padding-top: 3rem; }
+.home-content .display { font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 400; }
+.resume-panel { padding: 1.5rem; border: 1px solid #7c6a4c; background: var(--surface); display: flex; justify-content: space-between; gap: 1rem; align-items: center; margin-bottom: 3rem; border-radius: var(--radius); }
+.resume-panel p { margin: .25rem 0; }
+.story-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin: 2rem 0; }
+.story-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.story-card .media-placeholder { border: 0; border-radius: 0; }
+.story-card-content { padding: 1.25rem; }
+.story-card h3 { font-family: var(--font-heading); font-weight: 400; font-size: 1.6rem; overflow-wrap: anywhere; }
+.story-card p { color: var(--muted); }
+.pagination { display: flex; justify-content: space-between; gap: .75rem; align-items: center; padding-top: 1rem; }
+@media (max-width: 1000px) {
+  .featured { min-height: 500px; grid-template-columns: 1fr 1fr; }
+  .featured-copy { padding: 2rem 1.25rem; }
+  .story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .featured { grid-template-columns: minmax(0, 1fr); }
+  .featured-art { min-height: 270px; border-left: 0; border-top: 1px solid var(--line); }
+  .featured-copy h1 { max-width: none; }
+  .story-grid { grid-template-columns: minmax(0, 1fr); }
+  .resume-panel { flex-direction: column; align-items: flex-start; }
+}

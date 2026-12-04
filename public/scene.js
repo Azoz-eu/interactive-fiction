@@ -1,5 +1,7 @@
 import { api } from "./api.js";
 import { getId, renderPublication, showMessage } from "./ui.js";
+import { requireAuthorDemo } from "./demo-session.js";
+import { renderSceneList, renderDiagnostics, renderChoiceHandoff, initImagePreview } from "./studio.js";
 
 const id = getId();
 const editor = document.querySelector("#editor");
@@ -7,9 +9,11 @@ const form = document.querySelector("#scene-form");
 const status = document.querySelector("#status");
 const publication = document.querySelector("#publication");
 let scene;
+let parentStory;
+let outgoingChoices = [];
 
 function setBusy(busy) {
-  for (const control of editor.querySelectorAll("fieldset, button")) control.disabled = busy;
+  for (const control of document.querySelectorAll("[data-write]")) control.disabled = busy;
 }
 
 function hasUnsavedChanges() {
@@ -22,6 +26,13 @@ async function refreshStory() {
   const story = await api(`/api/stories/${scene.storyId}`);
   document.querySelector("#story-name").textContent = `Part of ${story.title}`;
   renderPublication(publication, story.published);
+  parentStory = story;
+  story.scenes.sort((a, b) => a.id - b.id);
+  renderSceneList(document.querySelector("#scenes"), story, scene.id);
+  renderChoiceHandoff(document.querySelector("#choices"), { ...scene, choices: outgoingChoices }, story.scenes);
+  const isStart = story.startSceneId === scene.id;
+  document.querySelector("#start-status").textContent = isStart ? "This is the story's starting scene." : "Choose where this story begins.";
+  document.querySelector("#start-toggle").textContent = isStart ? "Clear starting scene" : "Use as starting scene";
   publication.hidden = false;
 }
 
@@ -29,6 +40,7 @@ async function load() {
   if (id === null) return showMessage(status, "Invalid scene ID. Open a scene from its story editor.", true);
   try {
     scene = await api(`/api/scenes/${id}`);
+    outgoingChoices = scene.choices;
     await refreshStory();
     form.elements.title.value = scene.title;
     form.elements.body.value = scene.body;
@@ -41,6 +53,9 @@ async function load() {
     // Reserved for Partner B. No Choice operations are wired here.
     document.querySelector("#choices").dataset.sceneId = scene.id;
     editor.hidden = false;
+    const preview = document.querySelector("#preview");
+    preview.href = "reader.html?scene=" + scene.id; preview.hidden = false;
+    setBusy(false);
     showMessage(status, "");
   } catch (err) {
     scene = undefined;
@@ -92,4 +107,43 @@ window.addEventListener("beforeunload", (event) => {
   if (hasUnsavedChanges()) event.preventDefault();
 });
 
-load();
+document.querySelector("#new-scene-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (hasUnsavedChanges()) return showMessage(status, "Save scene changes before adding a scene.", true);
+  setBusy(true);
+  try {
+    const created = await api("/api/stories/" + scene.storyId + "/scenes", {
+      method: "POST", body: { title: event.target.elements.title.value },
+    });
+    window.location.href = "scene.html?id=" + created.id;
+  } catch (error) { showMessage(status, error.message, true); }
+  finally { setBusy(false); }
+});
+document.querySelector("#start-toggle").addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await api("/api/stories/" + scene.storyId, {
+      method: "PATCH", body: { startSceneId: parentStory.startSceneId === scene.id ? null : scene.id },
+    });
+    await refreshStory();
+    showMessage(status, "Starting scene saved.");
+  } catch (error) { showMessage(status, error.message, true); }
+  finally { setBusy(false); }
+});
+document.querySelector("#publish").addEventListener("click", async () => {
+  if (hasUnsavedChanges()) return showMessage(status, "Save scene changes before publishing.", true);
+  setBusy(true);
+  document.querySelector("#validation").replaceChildren();
+  try {
+    await api("/api/stories/" + scene.storyId + "/publish", { method: "POST" });
+    await refreshStory();
+    showMessage(status, "Story published.");
+  } catch (error) {
+    showMessage(status, error.message, true);
+    if (error.details) renderDiagnostics(document.querySelector("#validation"), error.details);
+  } finally { setBusy(false); }
+});
+document.querySelector("#preview").addEventListener("click", (event) => {
+  if (hasUnsavedChanges()) { event.preventDefault(); showMessage(status, "Save scene changes before previewing.", true); }
+});
+if (requireAuthorDemo()) { initImagePreview(); load(); }

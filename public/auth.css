@@ -1,0 +1,34 @@
+.auth-shell { min-height: calc(100svh - 3rem); display: grid; place-items: center; padding: 2rem; }
+.auth-card { width: min(1120px, 100%); display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); overflow: hidden; background: #171511; border: 1px solid #30291f; border-radius: 14px; }
+.auth-art { min-height: 640px; padding: 2.5rem; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(transparent 35%, #141311eb), url("assets/placeholder.svg") center / cover; border-right: 1px solid #6f5b41; }
+.auth-art .brand { font-size: 1rem; }
+.auth-art .media-placeholder { visibility: hidden; width: 100%; aspect-ratio: 1.4; margin: 1rem 0; }
+.auth-art h2 { font-family: var(--font-heading); font-size: clamp(2rem, 3.2vw, 3rem); font-weight: 400; max-width: 13ch; }
+.auth-art p { color: #e1cdaa; }
+.auth-form { padding: 2.5rem clamp(1.5rem, 5vw, 4rem); align-self: center; }
+.auth-form h1 { font-size: clamp(2rem, 3.5vw, 3rem); }
+.auth-form .back-link { display: inline-block; margin-bottom: 2.5rem; }
+.auth-form > p { color: var(--muted); }
+.auth-form form { margin-top: 1.75rem; }
+.auth-form form > button { width: 100%; margin-top: .5rem; }
+.password-field { display: flex; align-items: stretch; margin-bottom: 1rem; }
+.password-field input { border-radius: 5px 0 0 5px; margin: 0 !important; min-width: 0; }
+.password-field button { border-radius: 0 5px 5px 0; min-width: 76px; padding: .5rem; }
+.auth-switch { text-align: center; margin-top: 1.5rem; font-size: .9rem; }
+.demo-states { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: .85rem; }
+.demo-states summary { cursor: pointer; margin-bottom: 1rem; }
+.denied-shell { min-height: 80svh; display: grid; place-items: center; padding: 2rem 1.25rem; }
+.denied-panel { max-width: 1050px; width: 100%; padding: 4rem 2rem; text-align: center; }
+.denied-panel h1 { font-size: clamp(2rem, 4vw, 3rem); }
+.denied-panel p { margin: 1.5rem auto; }
+.demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin: 2rem 0; }
+@media (max-width: 800px) {
+  .auth-shell { padding: 1rem; }
+  .auth-card { grid-template-columns: minmax(0, 1fr); }
+  .auth-art { min-height: auto; padding: 1.5rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  .auth-art .media-placeholder { display: none; }
+  .auth-art h2 { font-size: 1.65rem; max-width: none; margin: 1.5rem 0 .5rem; }
+  .auth-form { padding: 1.5rem; }
+  .auth-form .back-link { margin-bottom: 1.5rem; }
+  .demo-grid { grid-template-columns: minmax(0, 1fr); }
+}

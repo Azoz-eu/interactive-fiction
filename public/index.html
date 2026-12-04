@@ -3,57 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Story library | Interactive Fiction</title>
-  <link rel="stylesheet" href="styles.css">
+  <title>Interactive Fiction | Stories shaped by your choices</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="home.css">
 </head>
-<body>
+<body class="public-home">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <a class="brand" href="index.html">Interactive Fiction</a>
-    <span>Author workspace</span>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#library">Story library</a><a href="author.html" data-author hidden>Author Studio</a>
+      <a href="login.html" data-guest>Sign in</a><a class="button secondary" href="register.html" data-guest>Create account</a>
+      <span data-session-name data-session hidden></span><button class="secondary" data-logout data-session hidden>Log out demo</button>
+    </nav>
   </header>
-  <main id="main">
-    <div class="page-heading">
-      <div><h1>Your story library</h1><p class="lead">A place to shape scenes and connect beginnings to endings.</p></div>
-      <a class="button secondary" href="#create">New story</a>
-    </div>
-    <div class="workspace">
-      <section class="panel" aria-labelledby="library-heading">
-        <div class="section-heading">
-          <h2 id="library-heading">Stories</h2>
-          <label class="inline-label">Show
-            <select id="filter">
-              <option value="">All stories</option>
-              <option value="false">Drafts</option>
-              <option value="true">Published</option>
-            </select>
-          </label>
+  <p class="demo-notice">Mission 06 visual preview. Reader progress and account sessions are demonstrations, not connected accounts. <a href="demo.html">Visual test controls</a></p>
+  <main id="main" tabindex="-1">
+    <section class="featured" aria-labelledby="featured-title" aria-busy="true">
+      <div class="featured-copy">
+        <p class="eyebrow">A world of possibilities</p>
+        <h1 id="featured-title">Your next chapter awaits.</h1>
+        <p id="featured-summary" class="lead">Loading published stories…</p>
+        <div class="actions">
+          <a id="start-reading" class="button" hidden>Start reading · preview</a>
+          <a class="button secondary" href="reader.html?demo=1">Try the six-scene demo</a>
         </div>
+        <p class="hint">A different path begins with a choice.</p>
+      </div>
+      <div class="media-placeholder featured-art"><span>Featured story illustration<br>Neutral visual placeholder</span></div>
+    </section>
+    <div class="page-shell home-content">
+      <section id="continue" class="resume-panel" hidden aria-labelledby="continue-title">
+        <div><p class="eyebrow">Your demonstration journey</p><h2 id="continue-title">Continue reading</h2><p id="continue-text" class="muted"></p></div>
+        <a class="button secondary" href="reader.html?demo=1">Continue visual demo</a>
+      </section>
+      <section id="library" aria-labelledby="library-title">
+        <div class="page-heading"><div><p class="eyebrow">Explore the library</p><h2 id="library-title" class="display">Stories with more than one ending.</h2></div><a href="demo.html">Explore the visual demo</a></div>
         <p id="status" class="message" role="status" aria-live="polite"></p>
-        <ul id="list" class="item-list"></ul>
-        <nav class="pagination" aria-label="Story pages">
-          <button id="previous" class="secondary" disabled>Previous</button>
-          <span id="page">Page 1</span>
-          <button id="next" class="secondary" disabled>Next</button>
+        <button id="retry" class="secondary" hidden>Try again</button>
+        <ul id="published-list" class="story-grid"></ul>
+        <nav class="pagination" aria-label="Published story pages">
+          <button id="previous" class="secondary" disabled>Previous</button><span id="page">Page 1</span><button id="next" class="secondary" disabled>Next</button>
         </nav>
       </section>
-      <aside>
-        <section class="panel" aria-labelledby="create-heading">
-          <h2 id="create-heading">Start a story</h2>
-          <p>Give it a title. You can add scenes and choose the starting scene next.</p>
-          <form id="create">
-            <label for="title">Title</label>
-            <input id="title" name="title" required>
-            <label for="summary">Summary</label>
-            <textarea id="summary" name="summary" rows="3"></textarea>
-            <button>Create story</button>
-          </form>
-          <p id="create-status" class="message" role="status" aria-live="polite"></p>
-        </section>
-      </aside>
     </div>
   </main>
-  <footer>Interactive Fiction <span>A workspace for stories with choices.</span></footer>
-  <script type="module" src="list.js"></script>
+  <footer class="site-footer"><span>Interactive Fiction</span><span>Read. Choose. Discover.</span><a href="demo.html">Visual test controls</a></footer>
+  <script type="module" src="navigation.js"></script>
+  <script type="module" src="home.js"></script>
 </body>
 </html>

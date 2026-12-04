@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { getId, renderPublication, showMessage } from "./ui.js";
+import { requireAuthorDemo } from "./demo-session.js";
 
 const id = getId();
 const editor = document.querySelector("#editor");
@@ -12,7 +13,7 @@ let story;
 let scenes = [];
 
 function setBusy(busy) {
-  for (const control of editor.querySelectorAll("fieldset, button")) control.disabled = busy;
+  for (const control of document.querySelectorAll("[data-write]")) control.disabled = busy;
 }
 
 function hasUnsavedChanges() {
@@ -26,6 +27,9 @@ function showStoryState() {
   document.title = `${story.title} | Story editor`;
   publication.hidden = false;
   renderPublication(publication, story.published);
+  const preview = document.querySelector("#preview");
+  preview.href = "reader.html?story=" + story.id;
+  preview.hidden = false;
   const list = document.querySelector("#scenes");
   list.replaceChildren();
   for (const scene of scenes) {
@@ -33,6 +37,9 @@ function showStoryState() {
     const link = document.createElement("a");
     link.href = `scene.html?id=${scene.id}`;
     link.textContent = scene.title;
+    const thumb = document.createElement("span");
+    thumb.className = "scene-thumb"; thumb.textContent = "Image"; thumb.setAttribute("aria-hidden", "true");
+    link.prepend(thumb);
     const note = document.createElement("p");
     note.textContent = [scene.id === story.startSceneId ? "Starting scene" : "", scene.isEnding ? "Ending" : ""].filter(Boolean).join(" / ") || "Scene";
     li.append(link, note);
@@ -55,6 +62,7 @@ async function load() {
     form.elements.startSceneId.value = story.startSceneId ?? "";
     showStoryState();
     editor.hidden = false;
+    setBusy(false);
     showMessage(status, "");
   } catch (err) {
     showMessage(status, `${err.message}. Return to the library or reload to try again.`, true);
@@ -145,7 +153,7 @@ document.querySelector("#delete").addEventListener("click", async () => {
   try {
     await api(`/api/stories/${id}`, { method: "DELETE" });
     story = undefined;
-    window.location.href = "index.html";
+    window.location.href = "author.html";
   } catch (err) {
     showMessage(status, err.message, true);
   } finally {
@@ -157,4 +165,7 @@ window.addEventListener("beforeunload", (event) => {
   if (hasUnsavedChanges()) event.preventDefault();
 });
 
-load();
+document.querySelector("#preview").addEventListener("click", (event) => {
+  if (hasUnsavedChanges()) { event.preventDefault(); showMessage(status, "Save story changes before previewing.", true); }
+});
+if (requireAuthorDemo()) load();

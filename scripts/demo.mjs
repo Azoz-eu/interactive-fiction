@@ -19,6 +19,22 @@ execFileSync(process.execPath, [join(projectDirectory, "node_modules/prisma/buil
 await import("../prisma/seed.js");
 const { app } = await import("../src/app.js");
 const { prisma } = await import("../src/db.js");
+if (process.argv.includes("--visual")) {
+  const { demoStory } = await import("../public/demo-story.js");
+  const story = await prisma.story.create({ data: { title: demoStory.title, summary: demoStory.summary } });
+  const sceneIds = new Map();
+  for (const fixture of demoStory.scenes) {
+    const scene = await prisma.scene.create({ data: { title: fixture.title, body: fixture.body, isEnding: fixture.isEnding, storyId: story.id } });
+    sceneIds.set(fixture.id, scene.id);
+  }
+  for (const fixture of demoStory.scenes) {
+    for (const choice of fixture.choices) {
+      await prisma.choice.create({ data: { label: choice.label, fromSceneId: sceneIds.get(choice.fromSceneId), toSceneId: sceneIds.get(choice.toSceneId) } });
+    }
+  }
+  await prisma.story.update({ where: { id: story.id }, data: { startSceneId: sceneIds.get(demoStory.startSceneId), published: true } });
+  console.log("Visual fixture: story " + story.id + ", first scene " + sceneIds.get(demoStory.startSceneId));
+}
 const port = Number(process.env.PORT ?? 3105);
 const server = app.listen(port, "127.0.0.1", () => {
   console.log(`Demo database: ${directory}`);

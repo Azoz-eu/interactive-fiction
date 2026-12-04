@@ -4,45 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Scene editor | Interactive Fiction</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="studio.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header"><a class="brand" href="index.html">Interactive Fiction</a><span>Author workspace</span></header>
-  <main id="main">
-    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="index.html">Story library</a> / <a id="story-link" hidden>Story editor</a> / Scene editor</nav>
-    <div class="page-heading">
-      <div><h1 id="heading">Scene editor</h1><p class="lead" id="story-name">Write one moment in your story.</p></div>
-      <span id="publication" class="badge" hidden></span>
-    </div>
-    <p id="status" class="message" role="status" aria-live="polite">Loading scene...</p>
-    <div id="editor" class="workspace" hidden>
-      <section class="panel" aria-labelledby="scene-heading">
-        <h2 id="scene-heading">Scene details</h2>
-        <form id="scene-form">
-          <fieldset>
-            <label for="title">Title</label><input id="title" name="title" required>
-            <label for="body">Scene text</label><textarea id="body" class="scene-body" name="body" rows="12"></textarea>
-            <label class="check-label"><input type="checkbox" name="isEnding"> This scene is an ending</label>
-            <p class="hint">Changing ending status returns the story to draft. Text-only edits preserve its publication status.</p>
-            <button>Save scene</button>
-          </fieldset>
-        </form>
+  <header class="studio-header"><a class="brand" href="author.html">Story Studio</a><h1 id="story-name">Scene editor</h1><span id="publication" class="badge" hidden></span><div class="actions"><a id="preview" class="button secondary" hidden>Preview</a><button id="publish" data-write disabled>Publish story</button><a href="author.html">My stories</a></div></header>
+  <p class="demo-notice">Author visual session. Image selections are temporary. Choice and honour controls are read-only design previews.</p>
+  <p id="status" class="message studio-status" role="status" aria-live="polite">Loading scene...</p>
+  <main id="main" tabindex="-1">
+    <div id="editor" class="studio-grid" hidden>
+      <aside class="scene-sidebar"><p class="eyebrow">Story scenes</p><a id="story-link" hidden>Story details</a><ul id="scenes" class="scene-list"></ul>
+        <form id="new-scene-form"><fieldset data-write><label for="new-title">New scene title</label><input id="new-title" name="title" required><button>Add scene</button></fieldset></form>
+      </aside>
+      <section class="studio-center" aria-labelledby="heading">
+        <p class="eyebrow">Edit scene</p><h2 id="heading" class="sr-only">Scene editor</h2>
+        <label class="sr-only" for="title">Scene title</label><input id="title" class="scene-title-input" name="title" form="scene-form" data-write required>
+        <div class="media-placeholder"><img id="image-preview" alt="Temporary selected scene illustration" hidden><span id="image-caption">Scene illustration<br>Select a temporary preview below</span></div>
+        <details class="image-controls"><summary>Choose or replace illustration preview</summary><label for="image-file">Temporary image file</label><input id="image-file" type="file" accept="image/jpeg,image/png,image/webp"><button id="clear-image" class="secondary" type="button">Remove preview</button><p id="image-status" class="hint" role="status" aria-live="polite">Nothing is uploaded. Reloading discards this preview.</p></details>
+        <form id="scene-form"><fieldset data-write>
+          <label for="body">Narrative &amp; dialogue</label><textarea id="body" class="scene-body" name="body" rows="8"></textarea>
+          <label class="check-label"><input type="checkbox" name="isEnding"> Mark as an ending</label>
+          <p class="hint">Ending changes return the story to draft; text-only edits preserve publication.</p>
+          <div class="save-row"><button>Save changes</button></div>
+        </fieldset></form>
+        <div class="start-settings"><p id="start-status" class="hint"></p><button id="start-toggle" class="secondary" data-write>Use as starting scene</button></div>
       </section>
-      <aside>
-        <section id="choices" class="panel reserved" aria-labelledby="choices-heading">
-          <h2 id="choices-heading">Choices</h2>
-          <p>The Choice editor will appear here after team integration.</p>
-        </section>
-        <section class="panel" aria-labelledby="delete-heading">
-          <h2 id="delete-heading">Delete scene</h2>
-          <p>This removes connected choices and clears the starting scene if selected. A scene currently used by a playthrough cannot be deleted.</p>
-          <button id="delete" class="danger">Delete scene</button>
-        </section>
+      <aside class="studio-right">
+        <section id="choices" aria-label="Choice editor handoff"><h2>Outgoing choices</h2></section>
+        <section><h2>Story validation</h2><p class="hint">Publish checks the stored graph. Unsaved scene changes must be saved first.</p><div id="validation" aria-live="polite"></div></section>
+        <section><h2>Delete scene</h2><p class="hint">Connected choices are removed. A playthrough's current scene cannot be deleted.</p><button id="delete" class="danger" data-write>Delete scene</button></section>
       </aside>
     </div>
   </main>
-  <footer>Interactive Fiction <span>Scene editor</span></footer>
   <script type="module" src="scene.js"></script>
 </body>
 </html>

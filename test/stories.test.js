@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateStoryGraph } from "../src/story-validation.js";
 import { api } from "../public/api.js";
+import { demoStory } from "../public/demo-story.js";
 
 const projectDirectory = fileURLToPath(new URL("../", import.meta.url));
 const prismaCli = join(projectDirectory, "node_modules/prisma/build/index.js");
@@ -55,6 +56,36 @@ test("GET /api/ping returns server liveness JSON", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /application\/json/);
   assert.deepEqual(await response.json(), { ok: true });
+});
+
+test("the public homepage and author library remain separate static interfaces", async () => {
+  const homepage = await fetch(baseUrl + "/");
+  assert.equal(homepage.status, 200);
+  const homeHtml = await homepage.text();
+  assert.match(homeHtml, /id="featured-title"/);
+  assert.doesNotMatch(homeHtml, /id="create"/);
+  const author = await fetch(baseUrl + "/author.html");
+  assert.equal(author.status, 200);
+  assert.match(await author.text(), /id="create"/);
+  for (const path of ["/login.html", "/register.html", "/403.html", "/reader.html", "/theme.css", "/studio.css"]) {
+    const response = await fetch(baseUrl + path);
+    assert.equal(response.status, 200, path);
+    await response.text();
+  }
+});
+
+test("the isolated reader demonstration has six compatible scenes, branching choices and two valid endings", () => {
+  assert.equal(demoStory.scenes.length, 6);
+  assert.equal(demoStory.scenes.filter((scene) => scene.isEnding).length, 2);
+  assert.deepEqual(validateStoryGraph(demoStory), { missingStart: false, unreachable: [], deadEnds: [] });
+  for (const scene of demoStory.scenes) {
+    assert.equal(scene.storyId, demoStory.id);
+    for (const choice of scene.choices) {
+      assert.equal(choice.fromSceneId, scene.id);
+      assert.ok(demoStory.scenes.some((target) => target.id === choice.toSceneId));
+    }
+  }
+  assert.ok(demoStory.scenes.some((scene) => scene.choices.length > 1));
 });
 
 test("the frontend Fetch helper supports saving records, HTTP errors and empty deletion responses", async () => {

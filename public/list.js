@@ -1,5 +1,7 @@
 import { api } from "./api.js";
 import { showMessage } from "./ui.js";
+import { requireAuthorDemo, updateNavigation } from "./demo-session.js";
+updateNavigation();
 
 const form = document.querySelector("#create");
 const status = document.querySelector("#status");
@@ -67,4 +69,4 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
-load();
+if (requireAuthorDemo()) load();
