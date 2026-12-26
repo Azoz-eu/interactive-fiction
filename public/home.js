@@ -46,7 +46,7 @@ async function load(requestedPage = page) {
       summary.textContent = story.summary || "An interactive story.";
       const link = document.createElement("a");
       link.href = "reader.html?story=" + story.id;
-      link.textContent = "Start reading · preview";
+      link.textContent = "Start reading";
       content.append(title, summary, link);
       item.append(media, content);
       return item;

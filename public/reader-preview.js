@@ -4,16 +4,26 @@ import { getDemoSession } from "./demo-session.js";
 import { showMessage } from "./ui.js";
 const params = new URLSearchParams(location.search);
 const isDemo = params.get("demo") === "1";
+const isScenePreview = !isDemo && Boolean(params.get("scene"));
+const isRealPlayer = !isDemo && !isScenePreview;
 const status = document.querySelector("#status");
 const content = document.querySelector("#reader-content");
 const choices = document.querySelector("#reader-choices");
 const fullscreen = document.querySelector("#fullscreen");
 let story;
 let scene;
+let playthrough;
 let honor = 0;
-function render(focus = false) {
+let choiceBusy = false;
+
+function setChoiceBusy(busy) {
+  choiceBusy = busy;
+  for (const button of choices.querySelectorAll("button")) button.disabled = busy || !isDemo && !isRealPlayer || scene.isEnding;
+}
+
+function render(focus = false, message = "") {
   document.querySelector("#reader-story-title").textContent = story.title;
-  document.title = scene.title + " | Reader preview";
+  document.title = scene.title + (isDemo ? " | Reader demo" : isScenePreview ? " | Reader preview" : " | Reader");
   const heading = document.querySelector("#scene-title");
   heading.textContent = scene.title;
   document.querySelector("#reader-art").dataset.tone = String(scene.id % 6 + 1);
@@ -23,29 +33,65 @@ function render(focus = false) {
     if (text.startsWith("“") || text.startsWith('"')) paragraph.className = "dialogue";
     return paragraph;
   }));
-  choices.replaceChildren(...scene.choices.map((choice) => {
+  choices.replaceChildren();
+  for (const choice of scene.choices) {
     const button = document.createElement("button");
     button.className = "reader-choice";
     button.textContent = choice.label;
-    button.disabled = !isDemo;
+    button.disabled = choiceBusy || !isDemo && !isRealPlayer || scene.isEnding;
     if (isDemo) button.addEventListener("click", () => {
-      // Only the isolated fixture can advance here. No production player operation.
       scene = demoStory.scenes.find((item) => item.id === choice.toSceneId);
       honor = Math.max(-100, Math.min(100, honor + (demoHonor[choice.id] ?? 0)));
       saveDemoProgress();
       render(true);
     });
-    return button;
-  }));
+    if (isRealPlayer) button.addEventListener("click", () => move(choice.id));
+    choices.append(button);
+  }
+  if (!scene.choices.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = scene.isEnding ? "The story ends here." : "No choices are available from this scene.";
+    choices.append(empty);
+  }
   document.querySelector("#ending-label").hidden = !scene.isEnding;
   document.querySelector("#honor").value = honor;
   document.querySelector("#honor-value").textContent = honor > 0 ? "+" + honor : String(honor);
   document.querySelector("#honor-panel").hidden = !isDemo || !document.querySelector("#show-honor").checked;
   document.querySelector("#honor-toggle").hidden = !isDemo;
-  document.querySelector("#progress-note").textContent = isDemo ? "Session-only visual progress" : "Read-only preview · choice movement awaits player integration";
+  document.querySelector("#restart").textContent = isDemo ? "Restart demonstration" : "Reload playthrough";
+  document.querySelector("#progress-note").textContent = isDemo ? "Session-only visual progress" : isRealPlayer ? "Persisted playthrough · current scene saved on server" : "Read-only scene preview";
   content.hidden = false;
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
   if (focus) heading.focus({ preventScroll: true });
+  showMessage(status, message);
+}
+
+async function move(choiceId) {
+  if (choiceBusy || scene.isEnding || !playthrough) return;
+  const persistedScene = scene;
+  setChoiceBusy(true);
+  showMessage(status, "Selecting choice...");
+  try {
+    playthrough = await api(`/api/plays/${playthrough.id}/choices`, {
+      method: "POST", body: { choiceId },
+    });
+    scene = playthrough.currentScene;
+    choiceBusy = false;
+    render(true, "Choice selected.");
+  } catch (error) {
+    scene = persistedScene;
+    choiceBusy = false;
+    setChoiceBusy(false);
+    showMessage(status, error.message, true);
+  }
+}
+
+function storePlaythroughUrl(id) {
+  const url = new URL(location.href);
+  url.searchParams.delete("story");
+  url.searchParams.set("play", id);
+  history.replaceState(null, "", url);
 }
 function saveDemoProgress() {
   try { sessionStorage.setItem("interactive-fiction-reader-demo", JSON.stringify({ sceneId: scene.id, honor })); }
@@ -55,6 +101,7 @@ async function load() {
   content.hidden = true;
   document.querySelector("#reader-stage").setAttribute("aria-busy", "true");
   document.querySelector("#retry").hidden = true;
+  choiceBusy = false;
   showMessage(status, "Loading scene…");
   try {
     if (isDemo) {
@@ -65,23 +112,35 @@ async function load() {
       honor = Number.isFinite(progress?.honor) ? Math.max(-100, Math.min(100, progress.honor)) : 0;
       document.querySelector("#preview-notice").textContent = "Isolated reader demonstration · six placeholder scenes · progress and honour are simulated in this tab only.";
       saveDemoProgress();
-    } else {
+      render();
+    } else if (isScenePreview) {
       const sceneId = params.get("scene");
-      if (sceneId) {
-        if (getDemoSession()?.role !== "AUTHOR") throw new Error("Open an Author demonstration session to preview a scene.");
-        scene = await api("/api/scenes/" + encodeURIComponent(sceneId));
-        story = await api("/api/stories/" + scene.storyId);
+      if (getDemoSession()?.role !== "AUTHOR") throw new Error("Open an Author demonstration session to preview a scene.");
+      scene = await api("/api/scenes/" + encodeURIComponent(sceneId));
+      story = await api("/api/stories/" + scene.storyId);
+      document.querySelector("#preview-notice").textContent = "Read-only scene preview · no playthrough is created and choice movement is not connected. Try a published story to start a real playthrough.";
+      render();
+    } else {
+      const currentParams = new URLSearchParams(location.search);
+      const playId = currentParams.get("play");
+      if (playId) {
+        playthrough = await api("/api/plays/" + encodeURIComponent(playId));
+        story = await api("/api/stories/" + playthrough.storyId);
+        scene = playthrough.currentScene;
+        document.querySelector("#preview-notice").textContent = "Persistent reader · current scene and choices are saved to the server.";
+        render(false, "Playthrough loaded.");
       } else {
-        story = await api("/api/stories/" + encodeURIComponent(params.get("story") ?? ""));
-        if (!story.published && getDemoSession()?.role !== "AUTHOR") throw new Error("This story is not published.");
-        if (!story.startSceneId) throw new Error("This story has no starting scene. Choose one in the Author Studio.");
-        scene = await api("/api/scenes/" + story.startSceneId);
+        const storyId = currentParams.get("story");
+        if (!storyId) throw new Error("Open a published story to begin a playthrough.");
+        story = await api("/api/stories/" + encodeURIComponent(storyId));
+        if (!story.published) throw new Error("This story is not published.");
+        playthrough = await api("/api/plays", { method: "POST", body: { storyId: story.id } });
+        storePlaythroughUrl(playthrough.id);
+        scene = playthrough.currentScene;
+        document.querySelector("#preview-notice").textContent = "Persistent reader · current scene and choices are saved to the server.";
+        render(false, "Playthrough started.");
       }
-      document.querySelector("#preview-notice").textContent = "Read-only scene preview · no playthrough is created and choice movement is not connected. Try the isolated demo for branching interactions.";
-      document.querySelector("#restart").textContent = "Reload preview";
     }
-    render();
-    showMessage(status, "");
   } catch (error) {
     showMessage(status, error.message, true);
     document.querySelector("#retry").hidden = false;
