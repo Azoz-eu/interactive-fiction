@@ -242,6 +242,39 @@ app.delete("/api/choices/:id", async (req, res) => {
   res.status(204).end();
 });
 
+app.post("/api/plays", async (req, res) => {
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length !== 1 || fields.some((field) => field !== "storyId")) {
+    return res.status(400).json({ error: "supply only storyId" });
+  }
+  const { storyId } = req.body;
+  if (!Number.isInteger(storyId) || storyId < 1 || storyId > 2147483647) {
+    return res.status(400).json({ error: "storyId must be a positive integer" });
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const story = await tx.story.findUniqueOrThrow({
+      where: { id: storyId },
+      include: { startScene: true },
+    });
+    if (!story.published) return { error: "story is not published" };
+    if (!story.startSceneId || !story.startScene || story.startScene.storyId !== storyId) {
+      return { error: "story has no valid starting scene" };
+    }
+
+    const playthrough = await tx.playthrough.create({
+      data: { storyId, currentSceneId: story.startSceneId },
+      include: { currentScene: { include: { choices: { orderBy: { id: "asc" } } } } },
+    });
+    return { playthrough };
+  });
+  if (result.error) return res.status(409).json({ error: result.error });
+  res.status(201).json(result.playthrough);
+});
+
 app.patch("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });
