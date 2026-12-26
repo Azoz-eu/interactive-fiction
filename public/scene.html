@@ -10,7 +10,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="studio-header"><a class="brand" href="author.html">Story Studio</a><h1 id="story-name">Scene editor</h1><span id="publication" class="badge" hidden></span><div class="actions"><a id="preview" class="button secondary" hidden>Preview</a><button id="publish" data-write disabled>Publish story</button><a href="author.html">My stories</a></div></header>
-  <p class="demo-notice">Author visual session. Image selections are temporary. Choice and honour controls are read-only design previews.</p>
+  <p class="demo-notice">Author visual session. Image selections are temporary. Choice edits are saved through the Story API.</p>
   <p id="status" class="message studio-status" role="status" aria-live="polite">Loading scene...</p>
   <main id="main" tabindex="-1">
     <div id="editor" class="studio-grid" hidden>
@@ -31,7 +31,7 @@
         <div class="start-settings"><p id="start-status" class="hint"></p><button id="start-toggle" class="secondary" data-write>Use as starting scene</button></div>
       </section>
       <aside class="studio-right">
-        <section id="choices" aria-label="Choice editor handoff"><h2>Outgoing choices</h2></section>
+        <section id="choices" aria-label="Choice editor"><h2>Outgoing choices</h2></section>
         <section><h2>Story validation</h2><p class="hint">Publish checks the stored graph. Unsaved scene changes must be saved first.</p><div id="validation" aria-live="polite"></div></section>
         <section><h2>Delete scene</h2><p class="hint">Connected choices are removed. A playthrough's current scene cannot be deleted.</p><button id="delete" class="danger" data-write>Delete scene</button></section>
       </aside>

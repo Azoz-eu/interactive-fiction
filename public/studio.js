@@ -1,4 +1,4 @@
-// Shared presentation helpers. Choice controls below are deliberately read-only.
+// Shared presentation helpers for the author workspace.
 export function renderSceneList(list, story, currentId = null) {
   list.replaceChildren(...story.scenes.map((scene) => {
     const item = document.createElement("li");
@@ -32,36 +32,83 @@ export function renderDiagnostics(container, details) {
     container.append(title, list);
   }
 }
-export function renderChoiceHandoff(container, scene, scenes) {
+export function renderChoiceEditor(container, scene, scenes, { onCreate, onDelete, message = "" } = {}) {
   container.dataset.sceneId = scene.id;
   container.replaceChildren();
   const heading = document.createElement("h2"); heading.textContent = "Outgoing choices";
-  const note = document.createElement("p"); note.className = "hint"; note.textContent = "Read-only design preview. Choice editing and honour persistence await team integration.";
+  const note = document.createElement("p"); note.className = "hint"; note.textContent = "Choices are saved to this scene. Adding or deleting a choice returns the story to draft.";
   container.append(heading, note);
+
+  const status = document.createElement("p");
+  status.className = "message";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.textContent = message;
+  container.append(status);
+
+  function showStatus(text, isError = false) {
+    status.textContent = text;
+    status.classList.toggle("error", isError);
+  }
+
+  function setChoiceBusy(busy) {
+    for (const control of container.querySelectorAll("[data-choice-control]")) control.disabled = busy;
+  }
+
   for (const choice of scene.choices) {
-    const group = document.createElement("fieldset"); group.disabled = true; group.className = "choice-preview";
+    const group = document.createElement("fieldset"); group.className = "choice-preview";
     const legend = document.createElement("legend"); legend.textContent = "Choice " + choice.id; legend.className = "hint";
-    const label = document.createElement("label"); label.textContent = "Choice label";
-    const input = document.createElement("input"); input.value = choice.label; label.append(input);
-    const targetLabel = document.createElement("label"); targetLabel.textContent = "Destination scene";
-    const select = document.createElement("select");
-    for (const target of scenes) select.add(new Option(target.title, target.id));
-    select.value = choice.toSceneId; targetLabel.append(select);
-    const honorLabel = document.createElement("label"); honorLabel.textContent = "Proposed honour adjustment";
-    const honor = document.createElement("input"); honor.type = "number"; honor.placeholder = "Not stored"; honorLabel.append(honor);
-    const actions = document.createElement("div"); actions.className = "actions";
-    for (const text of ["Edit choice", "Delete choice"]) { const button = document.createElement("button"); button.type = "button"; button.className = "secondary"; button.textContent = text; actions.append(button); }
-    const advanced = document.createElement("details");
-    const summary = document.createElement("summary"); summary.textContent = "Future editing controls";
-    advanced.append(summary, label, targetLabel, honorLabel, actions);
     const name = document.createElement("h3"); name.textContent = choice.label;
     const destination = document.createElement("p");
     destination.textContent = "Destination: " + (scenes.find((target) => target.id === choice.toSceneId)?.title ?? "Unavailable scene");
-    group.append(legend, name, destination, advanced); container.append(group);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary";
+    remove.textContent = "Delete choice";
+    remove.dataset.choiceControl = "true";
+    remove.addEventListener("click", async () => {
+      setChoiceBusy(true);
+      showStatus("Deleting choice...");
+      try {
+        await onDelete(choice.id);
+      } catch (error) {
+        showStatus(error.message, true);
+        setChoiceBusy(false);
+      }
+    });
+    const actions = document.createElement("div"); actions.className = "actions"; actions.append(remove);
+    group.append(legend, name, destination, actions); container.append(group);
   }
-  if (!scene.choices.length) { const empty = document.createElement("p"); empty.textContent = "No outgoing choices."; empty.className = "muted"; container.append(empty); }
-  const add = document.createElement("button"); add.type = "button"; add.disabled = true; add.className = "secondary"; add.textContent = "Add choice";
-  container.append(add);
+  if (!scene.choices.length) {
+    const empty = document.createElement("p"); empty.textContent = "No outgoing choices yet."; empty.className = "muted"; container.append(empty);
+  }
+
+  const form = document.createElement("form"); form.className = "choice-create";
+  const fields = document.createElement("fieldset");
+  const formLegend = document.createElement("legend"); formLegend.textContent = "Add a choice"; fields.append(formLegend);
+  const label = document.createElement("label"); label.textContent = "Choice label";
+  const input = document.createElement("input"); input.type = "text"; input.required = true; input.name = "label"; input.dataset.choiceControl = "true"; label.append(input);
+  const targetLabel = document.createElement("label"); targetLabel.textContent = "Destination scene";
+  const select = document.createElement("select"); select.required = true; select.name = "toSceneId"; select.dataset.choiceControl = "true";
+  const storyScenes = scenes.filter((target) => target.storyId === scene.storyId);
+  for (const target of storyScenes) select.add(new Option(target.title, target.id));
+  targetLabel.append(select);
+  const add = document.createElement("button"); add.type = "submit"; add.className = "secondary"; add.textContent = "Add choice"; add.dataset.choiceControl = "true";
+  fields.append(label, targetLabel, add); form.append(fields); container.append(form);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const labelValue = input.value.trim();
+    if (!labelValue) return showStatus("Choice label is required.", true);
+    if (!select.value) return showStatus("Choose a destination scene.", true);
+    setChoiceBusy(true);
+    showStatus("Adding choice...");
+    try {
+      await onCreate({ label: labelValue, toSceneId: Number(select.value) });
+    } catch (error) {
+      showStatus(error.message, true);
+      setChoiceBusy(false);
+    }
+  });
 }
 export function initImagePreview() {
   const file = document.querySelector("#image-file");

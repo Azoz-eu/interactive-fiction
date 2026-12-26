@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { getId, renderPublication, showMessage } from "./ui.js";
 import { requireAuthorDemo } from "./demo-session.js";
-import { renderSceneList, renderDiagnostics, renderChoiceHandoff, initImagePreview } from "./studio.js";
+import { renderSceneList, renderDiagnostics, renderChoiceEditor, initImagePreview } from "./studio.js";
 
 const id = getId();
 const editor = document.querySelector("#editor");
@@ -21,7 +21,7 @@ function hasUnsavedChanges() {
     form.elements.body.value !== scene.body || form.elements.isEnding.checked !== scene.isEnding);
 }
 
-async function refreshStory() {
+async function refreshStory(choiceMessage = "") {
   publication.hidden = true;
   const story = await api(`/api/stories/${scene.storyId}`);
   document.querySelector("#story-name").textContent = `Part of ${story.title}`;
@@ -29,11 +29,31 @@ async function refreshStory() {
   parentStory = story;
   story.scenes.sort((a, b) => a.id - b.id);
   renderSceneList(document.querySelector("#scenes"), story, scene.id);
-  renderChoiceHandoff(document.querySelector("#choices"), { ...scene, choices: outgoingChoices }, story.scenes);
+  renderChoiceEditor(document.querySelector("#choices"), { ...scene, choices: outgoingChoices }, story.scenes, {
+    message: choiceMessage,
+    onCreate: createChoice,
+    onDelete: deleteChoice,
+  });
   const isStart = story.startSceneId === scene.id;
   document.querySelector("#start-status").textContent = isStart ? "This is the story's starting scene." : "Choose where this story begins.";
   document.querySelector("#start-toggle").textContent = isStart ? "Clear starting scene" : "Use as starting scene";
   publication.hidden = false;
+}
+
+async function reloadChoiceEditor(message) {
+  scene = await api(`/api/scenes/${id}`);
+  outgoingChoices = scene.choices;
+  await refreshStory(message);
+}
+
+async function createChoice(choice) {
+  await api(`/api/scenes/${scene.id}/choices`, { method: "POST", body: choice });
+  await reloadChoiceEditor("Choice added.");
+}
+
+async function deleteChoice(choiceId) {
+  await api(`/api/choices/${choiceId}`, { method: "DELETE" });
+  await reloadChoiceEditor("Choice deleted.");
 }
 
 async function load() {
@@ -50,8 +70,6 @@ async function load() {
     const storyLink = document.querySelector("#story-link");
     storyLink.href = `story.html?id=${scene.storyId}`;
     storyLink.hidden = false;
-    // Reserved for Partner B. No Choice operations are wired here.
-    document.querySelector("#choices").dataset.sceneId = scene.id;
     editor.hidden = false;
     const preview = document.querySelector("#preview");
     preview.href = "reader.html?scene=" + scene.id; preview.hidden = false;
