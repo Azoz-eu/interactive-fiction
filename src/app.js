@@ -181,6 +181,40 @@ app.post("/api/stories/:id/scenes", async (req, res) => {
   res.status(201).json(scene);
 });
 
+app.post("/api/scenes/:id/choices", async (req, res) => {
+  const fromSceneId = parsePositiveInt(req.params.id);
+  if (fromSceneId === null) return res.status(400).json({ error: "invalid scene id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length === 0 || fields.some((field) => !["label", "toSceneId"].includes(field))) {
+    return res.status(400).json({ error: "supply only label or toSceneId" });
+  }
+  const { label, toSceneId } = req.body;
+  if (typeof label !== "string" || label.trim() === "") {
+    return res.status(400).json({ error: "label is required and must be non-empty text" });
+  }
+  if (!Number.isInteger(toSceneId) || toSceneId < 1 || toSceneId > 2147483647) {
+    return res.status(400).json({ error: "toSceneId must be a positive integer" });
+  }
+
+  const choice = await prisma.$transaction(async (tx) => {
+    const source = await tx.scene.findUniqueOrThrow({ where: { id: fromSceneId }, select: { storyId: true } });
+    const destination = await tx.scene.findUniqueOrThrow({ where: { id: toSceneId }, select: { storyId: true } });
+    if (source.storyId !== destination.storyId) return null;
+
+    const created = await tx.choice.create({
+      data: { label: label.trim(), fromSceneId, toSceneId },
+    });
+    await tx.story.update({ where: { id: source.storyId }, data: { published: false } });
+    return created;
+  });
+  if (!choice) return res.status(400).json({ error: "destination scene must belong to this story" });
+  res.status(201).json(choice);
+});
+
 app.get("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });

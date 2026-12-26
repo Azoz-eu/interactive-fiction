@@ -772,6 +772,133 @@ test("GET /api/scenes/:id rejects malformed IDs", async () => {
   }
 });
 
+test("POST /api/scenes/:id/choices creates and persists a Choice", async () => {
+  const story = await prisma.story.create({ data: { title: "Choice creation parent" } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const response = await fetch(`${baseUrl}/api/scenes/00${source.id}/choices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label: "  Continue  ", toSceneId: destination.id }),
+  });
+  assert.equal(response.status, 201);
+  const choice = await response.json();
+  assert.deepEqual(choice, {
+    id: choice.id,
+    label: "Continue",
+    fromSceneId: source.id,
+    toSceneId: destination.id,
+  });
+  assert.deepEqual(await prisma.choice.findUnique({ where: { id: choice.id } }), choice);
+});
+
+test("POST /api/scenes/:id/choices rejects invalid labels without writing", async () => {
+  const story = await prisma.story.create({ data: { title: "Choice label validation" } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const count = await prisma.choice.count();
+  for (const label of [undefined, null, "", " \n\t ", 12, []]) {
+    const response = await fetch(`${baseUrl}/api/scenes/${source.id}/choices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, toSceneId: destination.id }),
+    });
+    assert.equal(response.status, 400, JSON.stringify(label));
+    assert.equal(typeof (await response.json()).error, "string");
+  }
+  assert.equal(await prisma.choice.count(), count);
+});
+
+test("POST /api/scenes/:id/choices rejects invalid destination IDs without writing", async () => {
+  const story = await prisma.story.create({ data: { title: "Choice destination validation" } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const count = await prisma.choice.count();
+  for (const toSceneId of [undefined, null, "1", 0, -1, 1.5, true, [], {}]) {
+    const response = await fetch(`${baseUrl}/api/scenes/${source.id}/choices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: "Continue", toSceneId }),
+    });
+    assert.equal(response.status, 400, JSON.stringify(toSceneId));
+    assert.equal(typeof (await response.json()).error, "string");
+  }
+  assert.equal(await prisma.choice.count(), count);
+});
+
+test("POST /api/scenes/:id/choices rejects a malformed source ID without writing", async () => {
+  const count = await prisma.choice.count();
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/scenes/${encodeURIComponent(id)}/choices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: "Continue", toSceneId: 1 }),
+    });
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid scene id" });
+  }
+  assert.equal(await prisma.choice.count(), count);
+});
+
+test("POST /api/scenes/:id/choices returns 404 for a missing source scene", async () => {
+  const story = await prisma.story.create({ data: { title: "Missing choice source" } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const count = await prisma.choice.count();
+  const response = await fetch(`${baseUrl}/api/scenes/2147483647/choices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label: "Continue", toSceneId: destination.id }),
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+  assert.equal(await prisma.choice.count(), count);
+});
+
+test("POST /api/scenes/:id/choices returns 404 for a missing destination scene", async () => {
+  const story = await prisma.story.create({ data: { title: "Missing choice destination" } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const count = await prisma.choice.count();
+  const response = await fetch(`${baseUrl}/api/scenes/${source.id}/choices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label: "Continue", toSceneId: 2147483647 }),
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+  assert.equal(await prisma.choice.count(), count);
+});
+
+test("POST /api/scenes/:id/choices rejects a cross-story destination without writing", async () => {
+  const story = await prisma.story.create({ data: { title: "Choice source story", published: true } });
+  const otherStory = await prisma.story.create({ data: { title: "Choice destination story" } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Foreign destination", storyId: otherStory.id } });
+  const count = await prisma.choice.count();
+  const response = await fetch(`${baseUrl}/api/scenes/${source.id}/choices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label: "Cross story", toSceneId: destination.id }),
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "destination scene must belong to this story" });
+  assert.equal(await prisma.choice.count(), count);
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+});
+
+test("POST /api/scenes/:id/choices returns a published story to draft atomically", async () => {
+  const story = await prisma.story.create({ data: { title: "Published Choice parent", published: true } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const response = await fetch(`${baseUrl}/api/scenes/${source.id}/choices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label: "Continue", toSceneId: destination.id }),
+  });
+  assert.equal(response.status, 201);
+  const choice = await response.json();
+  assert.deepEqual(await prisma.choice.findUnique({ where: { id: choice.id } }), choice);
+  assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).published, false);
+});
+
 test("DELETE /api/stories/:id returns empty 204 and cascades only its related data", async () => {
   const story = await prisma.story.create({ data: { title: "Delete fixture", published: true } });
   const first = await prisma.scene.create({ data: { title: "First", storyId: story.id } });
