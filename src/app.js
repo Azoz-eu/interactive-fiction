@@ -227,6 +227,21 @@ app.get("/api/scenes/:id", async (req, res) => {
   res.json(scene);
 });
 
+app.delete("/api/choices/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid choice id" });
+
+  await prisma.$transaction(async (tx) => {
+    const choice = await tx.choice.findUniqueOrThrow({
+      where: { id },
+      select: { fromScene: { select: { storyId: true } } },
+    });
+    await tx.choice.delete({ where: { id } });
+    await tx.story.update({ where: { id: choice.fromScene.storyId }, data: { published: false } });
+  });
+  res.status(204).end();
+});
+
 app.patch("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });

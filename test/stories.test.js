@@ -899,6 +899,62 @@ test("POST /api/scenes/:id/choices returns a published story to draft atomically
   assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).published, false);
 });
 
+test("DELETE /api/choices/:id deletes an existing Choice with an empty 204 response", async () => {
+  const story = await prisma.story.create({ data: { title: "Delete Choice parent" } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const choice = await prisma.choice.create({ data: { label: "Continue", fromSceneId: source.id, toSceneId: destination.id } });
+  const response = await fetch(`${baseUrl}/api/choices/00${choice.id}`, { method: "DELETE" });
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), "");
+  assert.equal(await prisma.choice.findUnique({ where: { id: choice.id } }), null);
+  const sceneResponse = await fetch(`${baseUrl}/api/scenes/${source.id}`);
+  assert.equal(sceneResponse.status, 200);
+  assert.deepEqual((await sceneResponse.json()).choices, []);
+});
+
+test("DELETE /api/choices/:id rejects invalid IDs without writing", async () => {
+  const count = await prisma.choice.count();
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/choices/${encodeURIComponent(id)}`, { method: "DELETE" });
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid choice id" });
+  }
+  assert.equal(await prisma.choice.count(), count);
+});
+
+test("DELETE /api/choices/:id returns 404 for a missing Choice without writing", async () => {
+  const story = await prisma.story.create({ data: { title: "Missing Choice parent", published: true } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const count = await prisma.choice.count();
+  const response = await fetch(`${baseUrl}/api/choices/2147483647`, { method: "DELETE" });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+  assert.equal(await prisma.choice.count(), count);
+  assert.deepEqual(await prisma.story.findUnique({ where: { id: story.id } }), story);
+  assert.deepEqual(await prisma.scene.findUnique({ where: { id: source.id } }), source);
+});
+
+test("DELETE /api/choices/:id returns a published Story to draft", async () => {
+  const story = await prisma.story.create({ data: { title: "Published Choice deletion", published: true } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const choice = await prisma.choice.create({ data: { label: "Continue", fromSceneId: source.id, toSceneId: destination.id } });
+  const response = await fetch(`${baseUrl}/api/choices/${choice.id}`, { method: "DELETE" });
+  assert.equal(response.status, 204);
+  assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).published, false);
+});
+
+test("DELETE /api/choices/:id keeps a draft Story in draft", async () => {
+  const story = await prisma.story.create({ data: { title: "Draft Choice deletion", published: false } });
+  const source = await prisma.scene.create({ data: { title: "Source", storyId: story.id } });
+  const destination = await prisma.scene.create({ data: { title: "Destination", storyId: story.id } });
+  const choice = await prisma.choice.create({ data: { label: "Continue", fromSceneId: source.id, toSceneId: destination.id } });
+  const response = await fetch(`${baseUrl}/api/choices/${choice.id}`, { method: "DELETE" });
+  assert.equal(response.status, 204);
+  assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).published, false);
+});
+
 test("DELETE /api/stories/:id returns empty 204 and cascades only its related data", async () => {
   const story = await prisma.story.create({ data: { title: "Delete fixture", published: true } });
   const first = await prisma.scene.create({ data: { title: "First", storyId: story.id } });
