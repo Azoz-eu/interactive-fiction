@@ -286,6 +286,57 @@ app.get("/api/plays/:id", async (req, res) => {
   res.json(playthrough);
 });
 
+app.post("/api/plays/:id/choices", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid playthrough id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length !== 1 || fields.some((field) => field !== "choiceId")) {
+    return res.status(400).json({ error: "supply only choiceId" });
+  }
+  const { choiceId } = req.body;
+  if (!Number.isInteger(choiceId) || choiceId < 1 || choiceId > 2147483647) {
+    return res.status(400).json({ error: "choiceId must be a positive integer" });
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const playthrough = await tx.playthrough.findUniqueOrThrow({
+      where: { id },
+      select: { id: true, currentSceneId: true },
+    });
+    const choice = await tx.choice.findUniqueOrThrow({
+      where: { id: choiceId },
+      select: { fromSceneId: true, toSceneId: true },
+    });
+    const currentScene = await tx.scene.findUniqueOrThrow({
+      where: { id: playthrough.currentSceneId },
+      select: { isEnding: true },
+    });
+    if (currentScene.isEnding) return { error: "current scene is an ending" };
+    if (choice.fromSceneId !== playthrough.currentSceneId) {
+      return { error: "choice is not available from the current scene" };
+    }
+
+    const updated = await tx.playthrough.updateMany({
+      where: { id, currentSceneId: playthrough.currentSceneId },
+      data: { currentSceneId: choice.toSceneId },
+    });
+    if (updated.count !== 1) return { error: "choice is not available from the current scene" };
+
+    return {
+      playthrough: await tx.playthrough.findUniqueOrThrow({
+        where: { id },
+        include: { currentScene: { include: { choices: { orderBy: { id: "asc" } } } } },
+      }),
+    };
+  });
+  if (result.error) return res.status(409).json({ error: result.error });
+  res.json(result.playthrough);
+});
+
 app.patch("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });
