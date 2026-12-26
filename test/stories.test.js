@@ -1060,6 +1060,70 @@ test("POST /api/plays rejects invalid and unsupported bodies without creating a 
   assert.equal(await prisma.playthrough.count(), count);
 });
 
+test("GET /api/plays/:id retrieves a persisted Playthrough and current Scene", async () => {
+  const story = await prisma.story.create({ data: { title: "Retrieve play parent", published: true } });
+  const current = await prisma.scene.create({ data: { title: "Current", body: "Current text", storyId: story.id } });
+  const playthrough = await prisma.playthrough.create({ data: { storyId: story.id, currentSceneId: current.id } });
+  const response = await fetch(`${baseUrl}/api/plays/00${playthrough.id}`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ...playthrough, currentScene: { ...current, choices: [] } });
+});
+
+test("GET /api/plays/:id reads the persisted current scene and returns its ending state", async () => {
+  const story = await prisma.story.create({ data: { title: "Ending play parent", published: true } });
+  const start = await prisma.scene.create({ data: { title: "Start", storyId: story.id } });
+  const ending = await prisma.scene.create({ data: { title: "Ending", body: "The end.", isEnding: true, storyId: story.id } });
+  const playthrough = await prisma.playthrough.create({ data: { storyId: story.id, currentSceneId: ending.id } });
+  const response = await fetch(`${baseUrl}/api/plays/${playthrough.id}`);
+  assert.equal(response.status, 200);
+  const retrieved = await response.json();
+  assert.equal(retrieved.currentSceneId, ending.id);
+  assert.equal(retrieved.currentScene.title, ending.title);
+  assert.equal(retrieved.currentScene.body, ending.body);
+  assert.equal(retrieved.currentScene.isEnding, true);
+  assert.notEqual(retrieved.currentSceneId, start.id);
+});
+
+test("GET /api/plays/:id returns outgoing Choices ordered by ID", async () => {
+  const story = await prisma.story.create({ data: { title: "Choice retrieval play parent", published: true } });
+  const current = await prisma.scene.create({ data: { title: "Current", storyId: story.id } });
+  const firstTarget = await prisma.scene.create({ data: { title: "First target", storyId: story.id } });
+  const secondTarget = await prisma.scene.create({ data: { title: "Second target", storyId: story.id } });
+  const first = await prisma.choice.create({ data: { label: "First", fromSceneId: current.id, toSceneId: firstTarget.id } });
+  const second = await prisma.choice.create({ data: { label: "Second", fromSceneId: current.id, toSceneId: secondTarget.id } });
+  const playthrough = await prisma.playthrough.create({ data: { storyId: story.id, currentSceneId: current.id } });
+  const response = await fetch(`${baseUrl}/api/plays/${playthrough.id}`);
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).currentScene.choices, [first, second]);
+});
+
+test("GET /api/plays/:id rejects invalid IDs", async () => {
+  for (const id of invalidIds) {
+    const response = await fetch(`${baseUrl}/api/plays/${encodeURIComponent(id)}`);
+    assert.equal(response.status, 400, JSON.stringify(id));
+    assert.deepEqual(await response.json(), { error: "invalid playthrough id" });
+  }
+});
+
+test("GET /api/plays/:id returns 404 for a missing Playthrough", async () => {
+  const response = await fetch(`${baseUrl}/api/plays/2147483647`);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "record not found" });
+});
+
+test("GET /api/plays/:id reads the Playthrough after reconnecting to SQLite", async () => {
+  const story = await prisma.story.create({ data: { title: "Reconnect retrieval parent", published: true } });
+  const current = await prisma.scene.create({ data: { title: "Current", isEnding: true, storyId: story.id } });
+  const playthrough = await prisma.playthrough.create({ data: { storyId: story.id, currentSceneId: current.id } });
+  await prisma.$disconnect();
+  const response = await fetch(`${baseUrl}/api/plays/${playthrough.id}`);
+  assert.equal(response.status, 200);
+  const retrieved = await response.json();
+  assert.equal(retrieved.id, playthrough.id);
+  assert.equal(retrieved.currentSceneId, current.id);
+  assert.equal(retrieved.currentScene.title, current.title);
+});
+
 test("DELETE /api/stories/:id returns empty 204 and cascades only its related data", async () => {
   const story = await prisma.story.create({ data: { title: "Delete fixture", published: true } });
   const first = await prisma.scene.create({ data: { title: "First", storyId: story.id } });

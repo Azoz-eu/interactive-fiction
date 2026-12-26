@@ -275,6 +275,17 @@ app.post("/api/plays", async (req, res) => {
   res.status(201).json(result.playthrough);
 });
 
+app.get("/api/plays/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid playthrough id" });
+
+  const playthrough = await prisma.playthrough.findUniqueOrThrow({
+    where: { id },
+    include: { currentScene: { include: { choices: { orderBy: { id: "asc" } } } } },
+  });
+  res.json(playthrough);
+});
+
 app.patch("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });
