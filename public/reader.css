@@ -1,0 +1,36 @@
+.reader-page { background: var(--charcoal); }
+.reader-header { min-height: 76px; padding: 1rem 2rem; display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: #211d18; border-bottom: 1px solid #6c5a40; }
+.reader-header a { color: var(--parchment); text-decoration: none; }
+.reader-header > span { letter-spacing: .14em; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; max-width: 45%; font-size: .9rem; }
+.reader-stage { position: relative; min-height: calc(100svh - 112px); isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; }
+.reader-art { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; z-index: -2; background-color: #594332; align-items: start; padding-top: 6vh; }
+.reader-art::before { inset: 5% 4% 12%; }
+.reader-art span { opacity: .8; }
+.reader-overlay { padding: clamp(2rem, 12vh, 7rem) 1.5rem 1.5rem; background: linear-gradient(transparent, #141311ed 35%, #141311 100%); }
+.reader-content { max-width: 760px; margin: auto; text-align: center; }
+.reader-content h1 { font-size: clamp(2rem, 3.3vw, 3.2rem); margin-bottom: 1rem; }
+.narrative { font-size: 1.08rem; line-height: 1.8; margin-bottom: 1.5rem; }
+.narrative p { margin: .5rem auto; }
+.narrative .dialogue { color: #f0dfc0; font-style: italic; }
+.reader-choices { display: grid; gap: .75rem; }
+.reader-choice { width: 100%; min-height: 52px; border: 1px solid var(--gold); background: #29231bee; color: var(--parchment); font-weight: 400; }
+.reader-choice:hover { border-color: var(--parchment); background: #493526; }
+.reader-choice:disabled { opacity: .75; }
+.honor-panel { max-width: 350px; margin: 1.25rem auto; }
+.honor-panel label { font-size: .8rem; color: var(--gold); letter-spacing: .08em; }
+.honor-panel output { margin-left: .5rem; color: var(--parchment); }
+.honor-panel meter { width: 100%; height: 16px; }
+.reader-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; font-size: .8rem; }
+.reader-tools .secondary { min-height: 40px; padding: .5rem .75rem; }
+.reader-tools label { margin: 0; }
+.reader-overlay > .message { text-align: center; margin: 1rem auto; }
+.reader-overlay > button { display: block; margin: 1rem auto; }
+@media (max-width: 700px) {
+  .reader-header { padding: .75rem 1rem; flex-wrap: wrap; min-height: 90px; }
+  .reader-header > span { order: 3; width: 100%; max-width: none; font-size: .75rem; }
+  .reader-header button { padding: .5rem .75rem; }
+  .reader-stage { min-height: calc(100svh - 150px); padding-top: 130px; }
+  .reader-overlay { padding: 2rem 1rem 1rem; }
+  .narrative { font-size: 1rem; }
+  .reader-tools { justify-content: center; }
+}

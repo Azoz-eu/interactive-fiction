@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in preview | Interactive Fiction</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="auth.css"></head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <p class="demo-notice">Visual authentication demo only. No account is created. Password fields contain fixed sample text and cannot accept real passwords.</p>
+  <main id="main" class="auth-shell" tabindex="-1">
+    <div class="auth-card">
+      <aside class="auth-art"><a class="brand" href="index.html">Interactive Fiction</a><div class="media-placeholder"><span>Illustration placeholder</span></div><div><h2>Every choice changes your story.</h2><p>Enter a world shaped by your decisions.</p></div></aside>
+      <section class="auth-form" aria-labelledby="heading">
+        <a class="back-link" href="index.html">Back to stories</a>
+        <p class="eyebrow">Your adventure awaits</p><h1 id="heading">Welcome back.</h1><p>Sign in to continue your journey.</p>
+        <p id="status" class="message" role="status" aria-live="polite"></p>
+        <form id="auth-form" data-mode="login" autocomplete="off">
+          <label for="email">Email address (example.test only)</label><input id="email" name="email" type="email" value="reader@example.test" pattern="[a-zA-Z0-9._]+@example[.]test" required>
+          <label for="sample-password">Password (fixed sample)</label><div class="password-field"><input id="sample-password" name="samplePassword" type="password" value="demo-password" readonly autocomplete="off"><button type="button" class="secondary" data-toggle-password="sample-password" aria-pressed="false">Show</button></div>
+          <button id="submit-auth">Sign in · visual demo</button>
+          <details class="demo-states"><summary>Demonstration states</summary><label class="check-label"><input id="simulate-error" type="checkbox">Simulate an unavailable sign-in</label></details>
+        </form>
+        <p class="auth-switch">New here? <a href="register.html">Create an account</a></p>
+        <p class="hint">A successful demonstration opens a simulated Reader session. <a href="demo.html">Test Author navigation separately</a>.</p>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="auth-demo.js"></script>
+</body>
+</html>

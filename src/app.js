@@ -18,9 +18,12 @@ function parsePositiveInt(value) {
 
 app.get("/api/stories", async (req, res) => {
   if (Object.keys(req.query).some((field) =>
-    (field !== "page" && field !== "perPage") || typeof req.query[field] !== "string"
+    !["page", "perPage", "published"].includes(field) || typeof req.query[field] !== "string"
   )) {
-    return res.status(400).json({ error: "supply only one page and perPage value" });
+    return res.status(400).json({ error: "supply only one page, perPage and published value" });
+  }
+  if (req.query.published !== undefined && !["true", "false"].includes(req.query.published)) {
+    return res.status(400).json({ error: "published must be true or false" });
   }
   const page = parsePositiveInt(req.query.page ?? "1");
   const perPage = parsePositiveInt(req.query.perPage ?? "10");
@@ -29,7 +32,9 @@ app.get("/api/stories", async (req, res) => {
     return res.status(400).json({ error: "invalid pagination; perPage must be between 1 and 50" });
   }
 
-  const stories = await prisma.story.findMany({ orderBy: { id: "asc" }, skip, take: perPage });
+  const where = {};
+  if (req.query.published !== undefined) where.published = req.query.published === "true";
+  const stories = await prisma.story.findMany({ where, orderBy: { id: "asc" }, skip, take: perPage });
   res.json(stories);
 });
 
@@ -176,6 +181,40 @@ app.post("/api/stories/:id/scenes", async (req, res) => {
   res.status(201).json(scene);
 });
 
+app.post("/api/scenes/:id/choices", async (req, res) => {
+  const fromSceneId = parsePositiveInt(req.params.id);
+  if (fromSceneId === null) return res.status(400).json({ error: "invalid scene id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length === 0 || fields.some((field) => !["label", "toSceneId"].includes(field))) {
+    return res.status(400).json({ error: "supply only label or toSceneId" });
+  }
+  const { label, toSceneId } = req.body;
+  if (typeof label !== "string" || label.trim() === "") {
+    return res.status(400).json({ error: "label is required and must be non-empty text" });
+  }
+  if (!Number.isInteger(toSceneId) || toSceneId < 1 || toSceneId > 2147483647) {
+    return res.status(400).json({ error: "toSceneId must be a positive integer" });
+  }
+
+  const choice = await prisma.$transaction(async (tx) => {
+    const source = await tx.scene.findUniqueOrThrow({ where: { id: fromSceneId }, select: { storyId: true } });
+    const destination = await tx.scene.findUniqueOrThrow({ where: { id: toSceneId }, select: { storyId: true } });
+    if (source.storyId !== destination.storyId) return null;
+
+    const created = await tx.choice.create({
+      data: { label: label.trim(), fromSceneId, toSceneId },
+    });
+    await tx.story.update({ where: { id: source.storyId }, data: { published: false } });
+    return created;
+  });
+  if (!choice) return res.status(400).json({ error: "destination scene must belong to this story" });
+  res.status(201).json(choice);
+});
+
 app.get("/api/scenes/:id", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid scene id" });
@@ -186,6 +225,116 @@ app.get("/api/scenes/:id", async (req, res) => {
   });
   if (!scene) return res.status(404).json({ error: "record not found" });
   res.json(scene);
+});
+
+app.delete("/api/choices/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid choice id" });
+
+  await prisma.$transaction(async (tx) => {
+    const choice = await tx.choice.findUniqueOrThrow({
+      where: { id },
+      select: { fromScene: { select: { storyId: true } } },
+    });
+    await tx.choice.delete({ where: { id } });
+    await tx.story.update({ where: { id: choice.fromScene.storyId }, data: { published: false } });
+  });
+  res.status(204).end();
+});
+
+app.post("/api/plays", async (req, res) => {
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length !== 1 || fields.some((field) => field !== "storyId")) {
+    return res.status(400).json({ error: "supply only storyId" });
+  }
+  const { storyId } = req.body;
+  if (!Number.isInteger(storyId) || storyId < 1 || storyId > 2147483647) {
+    return res.status(400).json({ error: "storyId must be a positive integer" });
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const story = await tx.story.findUniqueOrThrow({
+      where: { id: storyId },
+      include: { startScene: true },
+    });
+    if (!story.published) return { error: "story is not published" };
+    if (!story.startSceneId || !story.startScene || story.startScene.storyId !== storyId) {
+      return { error: "story has no valid starting scene" };
+    }
+
+    const playthrough = await tx.playthrough.create({
+      data: { storyId, currentSceneId: story.startSceneId },
+      include: { currentScene: { include: { choices: { orderBy: { id: "asc" } } } } },
+    });
+    return { playthrough };
+  });
+  if (result.error) return res.status(409).json({ error: result.error });
+  res.status(201).json(result.playthrough);
+});
+
+app.get("/api/plays/:id", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid playthrough id" });
+
+  const playthrough = await prisma.playthrough.findUniqueOrThrow({
+    where: { id },
+    include: { currentScene: { include: { choices: { orderBy: { id: "asc" } } } } },
+  });
+  res.json(playthrough);
+});
+
+app.post("/api/plays/:id/choices", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid playthrough id" });
+
+  if (req.body === null || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "body must be an object" });
+  }
+  const fields = Object.keys(req.body);
+  if (fields.length !== 1 || fields.some((field) => field !== "choiceId")) {
+    return res.status(400).json({ error: "supply only choiceId" });
+  }
+  const { choiceId } = req.body;
+  if (!Number.isInteger(choiceId) || choiceId < 1 || choiceId > 2147483647) {
+    return res.status(400).json({ error: "choiceId must be a positive integer" });
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const playthrough = await tx.playthrough.findUniqueOrThrow({
+      where: { id },
+      select: { id: true, currentSceneId: true },
+    });
+    const choice = await tx.choice.findUniqueOrThrow({
+      where: { id: choiceId },
+      select: { fromSceneId: true, toSceneId: true },
+    });
+    const currentScene = await tx.scene.findUniqueOrThrow({
+      where: { id: playthrough.currentSceneId },
+      select: { isEnding: true },
+    });
+    if (currentScene.isEnding) return { error: "current scene is an ending" };
+    if (choice.fromSceneId !== playthrough.currentSceneId) {
+      return { error: "choice is not available from the current scene" };
+    }
+
+    const updated = await tx.playthrough.updateMany({
+      where: { id, currentSceneId: playthrough.currentSceneId },
+      data: { currentSceneId: choice.toSceneId },
+    });
+    if (updated.count !== 1) return { error: "choice is not available from the current scene" };
+
+    return {
+      playthrough: await tx.playthrough.findUniqueOrThrow({
+        where: { id },
+        include: { currentScene: { include: { choices: { orderBy: { id: "asc" } } } } },
+      }),
+    };
+  });
+  if (result.error) return res.status(409).json({ error: result.error });
+  res.json(result.playthrough);
 });
 
 app.patch("/api/scenes/:id", async (req, res) => {

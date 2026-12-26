@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Story editor | Interactive Fiction</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="studio-header"><a class="brand" href="author.html">Story Studio</a><h1 id="heading">Story editor</h1><span id="publication" class="badge" hidden></span><div class="actions"><a id="preview" class="button secondary" hidden>Preview</a><button id="publish" data-write disabled>Publish story</button><a href="author.html">My stories</a></div></header>
+  <p class="demo-notice">Author visual session. Story and Scene changes use the real API. Account permissions and image uploads are not implemented.</p>
+  <p id="status" class="message studio-status" role="status" aria-live="polite">Loading story...</p>
+  <main id="main" tabindex="-1">
+    <div id="editor" class="studio-grid" hidden>
+      <aside class="scene-sidebar" aria-labelledby="scenes-heading">
+        <p class="eyebrow" id="scenes-heading">Story scenes</p><a href="#details-heading">Story details</a>
+        <ul id="scenes" class="scene-list"></ul>
+        <form id="scene-form"><fieldset data-write><label for="scene-title">New scene title</label><input id="scene-title" name="title" required><button>Add scene</button></fieldset></form>
+        <p class="hint">Adding or removing a scene returns the story to draft.</p>
+      </aside>
+      <section class="studio-center" aria-labelledby="details-heading">
+        <p class="eyebrow">Story configuration</p><h2 id="details-heading">Shape the next chapter.</h2>
+        <div class="media-placeholder"><span>Story cover illustration<br>Neutral preview placeholder</span></div>
+        <p class="hint">Persistent cover images belong to the backend integration mission.</p>
+        <form id="story-form"><fieldset data-write>
+          <label for="title">Title</label><input id="title" name="title" required>
+          <label for="summary">Summary</label><textarea id="summary" name="summary" rows="4"></textarea>
+          <label for="start">Starting scene</label><select id="start" name="startSceneId"></select>
+          <p class="hint">Changing the start returns a published story to draft. Save before previewing or publishing.</p>
+          <div class="save-row"><button>Save story</button></div>
+        </fieldset></form>
+      </section>
+      <aside class="studio-right">
+        <section aria-labelledby="publish-heading"><h2 id="publish-heading">Story validation</h2><p class="hint">Publication checks the stored graph for a starting scene, unreachable scenes and unmarked dead ends.</p><div id="validation" aria-live="polite"></div></section>
+        <section aria-labelledby="delete-heading"><h2 id="delete-heading">Delete story</h2><p class="hint">Scenes and choices are also removed. Existing playthroughs protect affected stories.</p><button id="delete" class="danger" data-write>Delete story</button></section>
+        <p class="studio-links"><a href="index.html">Reader library</a> / <a href="demo.html">Visual test controls</a></p>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="story.js"></script>
+</body>
+</html>
