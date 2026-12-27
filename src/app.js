@@ -2,20 +2,20 @@ import express from "express";
 import multer from "multer";
 import { prisma } from "./db.js";
 import { validateStoryGraph } from "./story-validation.js";
-import { MEDIA_ROOT, MediaValidationError, removeMedia, saveMedia, validateUpload } from "./media.js";
+import { MEDIA_LIMITS, MEDIA_ROOT, MediaValidationError, removeMedia, saveMedia, validateUpload } from "./media.js";
 
 export const app = express();
 app.use(express.json());
 app.use("/media", express.static(MEDIA_ROOT, { fallthrough: true, index: false, dotfiles: "deny" }));
 app.use(express.static("public"));
 
-const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } }).single("file");
-const videoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 0 } }).single("file");
+const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MEDIA_LIMITS.image, files: 1, fields: 0 } }).single("file");
+const videoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MEDIA_LIMITS.video, files: 1, fields: 0 } }).single("file");
 
 function requireUpload(upload, kind) {
   return (req, res, next) => upload(req, res, (error) => {
     if (error instanceof multer.MulterError) {
-      if (error.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: `${kind} file is too large` });
+      if (error.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: `${kind} file exceeds the ${MEDIA_LIMITS[kind] / (1024 * 1024)} MB limit` });
       return res.status(400).json({ error: "invalid multipart upload" });
     }
     if (error) return next(error);

@@ -48,7 +48,7 @@ function clearIntroVideoPreview() {
 async function uploadIntroVideo() {
   const file = document.querySelector("#intro-video-file").files[0];
   if (!file) return showMessage(document.querySelector("#intro-video-status"), "Choose a video first.", true);
-  if (file.size > 50 * 1024 * 1024) return showMessage(document.querySelector("#intro-video-status"), "Video files must be 50 MB or smaller.", true);
+  if (file.size > 30 * 1024 * 1024) return showMessage(document.querySelector("#intro-video-status"), "Video files must be 30 MB or smaller.", true);
   const body = new FormData();
   body.append("file", file);
   setBusy(true);
@@ -238,9 +238,9 @@ document.querySelector("#intro-video-file").addEventListener("change", () => {
   const file = document.querySelector("#intro-video-file").files[0];
   clearIntroVideoPreview();
   if (file) {
-    if (file.size > 50 * 1024 * 1024) {
+    if (file.size > 30 * 1024 * 1024) {
       renderIntroVideo();
-      showMessage(document.querySelector("#intro-video-status"), "Video files must be 50 MB or smaller.", true);
+      showMessage(document.querySelector("#intro-video-status"), "Video files must be 30 MB or smaller.", true);
       return;
     }
     introVideoPreviewUrl = URL.createObjectURL(file);

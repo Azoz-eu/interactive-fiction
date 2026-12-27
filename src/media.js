@@ -3,11 +3,15 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 export const MEDIA_ROOT = path.resolve(process.env.MEDIA_DIR ?? path.join(process.cwd(), "media"));
+export const MEDIA_LIMITS = Object.freeze({
+  image: 5 * 1024 * 1024,
+  video: 30 * 1024 * 1024,
+});
 
 const MEDIA_RULES = {
   image: {
     folder: "scene-images",
-    maxBytes: 5 * 1024 * 1024,
+    maxBytes: MEDIA_LIMITS.image,
     types: {
       jpeg: { extension: "jpg", contentType: "image/jpeg" },
       png: { extension: "png", contentType: "image/png" },
@@ -16,7 +20,7 @@ const MEDIA_RULES = {
   },
   video: {
     folder: "story-videos",
-    maxBytes: 50 * 1024 * 1024,
+    maxBytes: MEDIA_LIMITS.video,
     types: {
       mp4: { extension: "mp4", contentType: "video/mp4" },
       webm: { extension: "webm", contentType: "video/webm" },

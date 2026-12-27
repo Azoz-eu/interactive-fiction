@@ -785,17 +785,24 @@ test("story introduction video uploads support range serving, replacement, persi
   });
   assert.equal(invalid.status, 400);
 
-  const mp4 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
+  const mp4 = Buffer.alloc(18 * 1024 * 1024);
+  mp4.set([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
   const uploaded = await fetch(`${baseUrl}/api/stories/${story.id}/intro-video`, {
     method: "POST", body: multipartFile(mp4, "video/mp4", "intro.mp4"),
   });
   assert.equal(uploaded.status, 200);
   const saved = await uploaded.json();
   assert.match(saved.introVideoPath, /^story-videos\/[a-f0-9-]+\.mp4$/);
+  const oversized = await fetch(`${baseUrl}/api/stories/${story.id}/intro-video`, {
+    method: "POST", body: multipartFile(Buffer.alloc(30 * 1024 * 1024 + 1), "video/mp4", "too-large.mp4"),
+  });
+  assert.equal(oversized.status, 400);
+  assert.match((await oversized.json()).error, /30 MB/);
+  assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).introVideoPath, saved.introVideoPath);
   const range = await fetch(`${baseUrl}/media/${saved.introVideoPath}`, { headers: { Range: "bytes=0-7" } });
   assert.equal(range.status, 206);
   assert.match(range.headers.get("content-type"), /^video\/mp4/);
-  assert.equal(range.headers.get("content-range"), "bytes 0-7/12");
+  assert.equal(range.headers.get("content-range"), `bytes 0-7/${mp4.length}`);
   assert.equal((await range.arrayBuffer()).byteLength, 8);
 
   const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01]);
