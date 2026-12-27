@@ -1,4 +1,15 @@
-# interactive-fiction
+# Interactive Fiction
+
+Interactive Fiction is a shared team project for EPITA Web Programming 2. It is a small authoring editor and player for branching stories. Scenes are graph nodes and Choices are directed edges between Scenes.
+
+## Stack and scope
+
+- Vanilla JavaScript, ES modules, native DOM APIs and `fetch`.
+- Node.js and Express.
+- SQLite through Prisma 7 and the committed migration.
+- Native `node:test` and `node:assert/strict` HTTP/integration tests.
+
+Authentication, accounts, authorization, persistent honour, image uploads, rich text, deployment and drag-and-drop graph editing are outside the required scope. The author session controls are explicitly labelled demonstrations; the API is intentionally single-author and unprotected.
 
 ## Install and run
 
@@ -11,233 +22,125 @@ npm.cmd run setup
 npm.cmd start        # http://localhost:3000
 ```
 
-Setup generates the Prisma client, applies the committed migrations and seeds an empty database.
-The CLI and application use `DATABASE_URL`, defaulting to `file:./dev.db`.
-The application is a reusable fiction engine: stories, scenes and choices come from the database.
-The existing seed is development data; final narrative production and illustrations are a later phase.
+`npm.cmd run setup` generates Prisma Client, applies the committed migration and seeds an empty database with the small `The Cellar` development story: one starting Scene, two ending Scenes and two Choices. `DATABASE_URL` defaults to `file:./dev.db`; set it to an absolute or project-relative SQLite URL before setup when using another database.
 
-For browser acceptance, use the isolated demonstration command after dependencies and the Prisma client
-have been installed/generated:
+For isolated browser checks, use:
 
 ```powershell
 npm.cmd run demo    # http://127.0.0.1:3105
-# Add the isolated six-scene visual fixture as well:
-npm.cmd run demo -- --visual
 ```
 
-Each launch creates a fresh SQLite database under ignored `node_modules/.cache`, applies the existing
-migration and runs the existing seed. It sets DATABASE_URL before importing the seed/app/client and uses
-RUST_LOG=info. It binds only to loopback and leaves the demo database available for inspection.
-It does not use or reset dev.db. Stop a foreground demo with Ctrl+C; PORT can select a different local port.
+The demo command creates a fresh ignored SQLite database under `node_modules/.cache`, applies the migration, seeds the development story and binds only to loopback. `npm.cmd run demo -- --visual` additionally creates the clearly labelled six-scene visual fixture. Neither command resets or uses the development database.
 
 ## Backend API
 
-| Request | Result | Expected status codes |
+All ordinary responses are JSON records or arrays. Errors use `{"error":"readable message"}`; publication errors also include structured `details`.
+
+| Request | Purpose | Statuses |
 | --- | --- | --- |
-| GET /api/ping | Server liveness only; no database query | 200 |
-| GET /api/stories | Paginated stories by ascending ID, optionally filtered by publication | 200, 400 |
-| POST /api/stories | Create a story | 201, 400 |
-| GET /api/stories/:id | Read a story with its scenes | 200, 400, 404 |
-| PATCH /api/stories/:id | Update title, summary and/or starting scene | 200, 400, 404 |
-| DELETE /api/stories/:id | Delete a story unless a playthrough would be removed | 204, 400, 404, 409 |
-| POST /api/stories/:id/publish | Validate the stored graph and publish | 200, 400, 404, 409 |
-| GET /api/stories/:id/scenes | List that story's scenes by ascending ID | 200, 400, 404 |
-| POST /api/stories/:id/scenes | Create a scene belonging to the route's story | 201, 400, 404 |
-| GET /api/scenes/:id | Read a scene with outgoing choices ordered by ID | 200, 400, 404 |
-| PATCH /api/scenes/:id | Update title, body and/or isEnding | 200, 400, 404 |
-| DELETE /api/scenes/:id | Delete a scene unless it is a playthrough's current scene | 204, 400, 404, 409 |
+| `GET /api/ping` | Server liveness; no database query | 200 |
+| `GET /api/stories?page=1&perPage=10&published=true` | Paginated Story list, optionally filtered by publication | 200, 400 |
+| `POST /api/stories` | Create a Story | 201, 400 |
+| `GET /api/stories/:id` | Read a Story with its Scenes | 200, 400, 404 |
+| `PATCH /api/stories/:id` | Update title, summary and/or start Scene | 200, 400, 404 |
+| `DELETE /api/stories/:id` | Delete a Story when no Playthrough would be removed | 204, 400, 404, 409 |
+| `POST /api/stories/:id/publish` | Validate and publish the stored graph | 200, 400, 404, 409 |
+| `GET /api/stories/:id/scenes` | List a Story's Scenes in ID order | 200, 400, 404 |
+| `POST /api/stories/:id/scenes` | Create a Scene owned by the route Story | 201, 400, 404 |
+| `PATCH /api/scenes/:id` | Update title, body and/or ending status | 200, 400, 404 |
+| `GET /api/scenes/:id` | Read a Scene and outgoing Choices in ID order | 200, 400, 404 |
+| `DELETE /api/scenes/:id` | Delete a Scene unless it is a current Playthrough Scene | 204, 400, 404, 409 |
+| `POST /api/scenes/:id/choices` | Create an outgoing Choice | 201, 400, 404 |
+| `DELETE /api/choices/:id` | Delete a Choice | 204, 400, 404 |
+| `POST /api/plays` | Start a Playthrough for a published Story | 201, 400, 404, 409 |
+| `GET /api/plays/:id` | Read the persisted Playthrough and current Scene | 200, 400, 404 |
+| `POST /api/plays/:id/choices` | Attempt a legal move using a Choice ID | 200, 400, 404, 409 |
 
-Ordinary responses are JSON records or arrays. Errors use `{"error":"readable message"}`.
-The final 404 middleware precedes the error handler, which maps Prisma P2002 to 409 and P2025 to 404.
-Unexpected errors return 500 without exposing database details.
+Choice update/PATCH is intentionally not implemented in this Level 18 baseline. The editor supports Choice creation and deletion only.
 
-Story pagination defaults to `page=1&perPage=10`; `perPage` is limited to 50.
-For example, `GET /api/stories?page=2&perPage=5` returns an array of up to five stories.
-Malformed, repeated or unsupported query parameters and overflowing offsets return 400.
-Optional `published=true` lists published stories; `published=false` lists drafts.
-Omitting the filter lists both. Only those two lowercase values are accepted, once per request.
-Filtering happens in SQLite before pagination, preserving the JSON array response.
-For example, `GET /api/stories?published=true&page=2&perPage=5` returns the second published page.
-Search is not implemented.
+### Status and validation behavior
 
-Story and scene IDs must contain only decimal digits and represent a value from 1 to 2147483647.
-Leading zeros are accepted. Signs, spaces, fractions and partially numeric IDs are rejected.
+- `200` is used for successful reads, updates, publication and legal movement.
+- `201` is used for Story, Scene, Choice and Playthrough creation.
+- `204` is used for successful deletion and has no response body. The frontend API helper returns without attempting to parse JSON.
+- `400` means malformed IDs, invalid JSON/body/query fields, invalid values, or a Choice targeting a Scene in another Story.
+- `404` means a validly formatted but missing Story, Scene, Choice or Playthrough.
+- `409` means an illegal Playthrough move, a draft or unstartable Story being played, an invalid publication graph, or a protected deletion.
 
-Story PATCH requires a non-empty JSON object containing only `title`, `summary` and/or `startSceneId`.
-For example, `{"title":"New title"}` changes only the title.
-A supplied title must be non-empty text after trimming. Summary must be text and can be empty.
-Fields that are omitted keep their values. Direct changes to published are rejected.
-startSceneId must be a JSON integer from 1 to 2147483647, or null to clear the start.
-A missing story or selected scene returns 404; selecting another story's scene returns 400 without writing.
-For example, `{"startSceneId":2}` assigns scene 2 only if it belongs to the story being updated.
+IDs are positive decimal Prisma Int values. Story list pagination defaults to `page=1&perPage=10`; `perPage` is bounded to 50. `published=true` and `published=false` filter in SQLite before pagination. Unsupported, repeated, malformed and overflowing query parameters return 400. Search is not implemented.
 
-Scene creation requires a non-empty title. Body defaults to empty text; isEnding defaults to false.
-Scene PATCH accepts only title, body and isEnding, preserving omitted fields.
-Titles are trimmed, body must be text, and isEnding must be a boolean, including false.
-Arrays, null, empty updates and unsupported fields are rejected. Clients cannot supply or change storyId.
+The shared Fetch helper checks `res.ok`, preserves server error messages and handles 204 responses safely. The final JSON 404 middleware is registered before the four-argument error handler. Prisma P2002 maps to 409 and P2025 maps to 404.
 
-Example request (IDs are illustrative):
+## The three mandatory business rules
 
-```http
-POST /api/stories/1/scenes
-Content-Type: application/json
+1. **Choice remains inside its Story.** Choice creation reads both persisted Scenes and returns 400 when the destination belongs to another Story. The transaction creates nothing and does not change publication state on rejection.
+2. **Movement must be legal.** Movement reads `Playthrough.currentSceneId` and the Choice's persisted `fromSceneId`/`toSceneId`. A Choice from another Scene, or any move from an ending Scene, returns 409 and leaves the Playthrough unchanged. A guarded transactional update advances only from the read current Scene.
+3. **A published graph must be valid.** Publication reads the stored graph, requires a valid starting Scene, requires every Scene to be reachable and requires every non-ending Scene to have an outgoing Choice. Refusal returns 409 with `details.missingStart`, `details.unreachable` and `details.deadEnds`, including offending IDs and titles.
 
-{"title":"Scene A","body":"Test text","isEnding":false}
-```
+## Prisma relations and deletion policy
 
-Example 201 JSON response:
+`Choice` has two relations to `Scene`, so the schema uses the explicit relation names `ChoicesFrom` and `ChoicesTo`: one identifies the source Scene and the other identifies the destination Scene. `StoryScenes` separates a Story's owned Scenes from the `StartScene` relation that points to its optional starting Scene.
 
-```json
-{"id":2,"title":"Scene A","body":"Test text","isEnding":false,"storyId":1}
-```
+The schema's `onDelete` behavior is deliberate:
 
-`PATCH /api/scenes/2` with `{"isEnding":true}` returns 200 with the updated scene record.
-It preserves the title, body and storyId. Invalid input returns 400; a missing valid ID returns 404.
+| Relation | Behavior | Rationale |
+| --- | --- | --- |
+| `Story.startScene` → `Scene` | `SetNull` | Removing the starting Scene leaves the Story editable without a dangling start reference. |
+| `Story.scenes` → `Scene` | `Cascade` | A Story owns its Scenes. |
+| `Story.plays` → `Playthrough` | `Cascade` | Playthroughs belong to their Story at the database level. The API protects Stories with existing Playthroughs first. |
+| `Scene.story` → `Story` | `Cascade` | Removing a Story removes its owned Scenes. |
+| `Scene.choices` / `Choice.fromScene` | `Cascade` | Removing a source Scene removes outgoing edges. |
+| `Scene.incoming` / `Choice.toScene` | `Cascade` | Removing a destination Scene removes incoming edges. |
+| `Scene.plays` / `Playthrough.currentScene` | `Cascade` | The database cannot retain a Playthrough at a removed Scene. The API rejects deletion of a currently used Scene first. |
+| `Playthrough.story` → `Story` | `Cascade` | This is the database fallback for owned play data; the API refuses a Story deletion that would remove an existing Playthrough. |
 
-## Story graph validation
+Related mutation checks and publication invalidation run in Prisma transactions. Adding or deleting a Choice, creating/deleting a Scene, changing a Scene's ending flag, or changing the starting Scene returns the owning Story to draft. Text-only Scene edits preserve publication; only the dedicated publication endpoint sets `published=true`.
 
-`src/story-validation.js` exports a pure `validateStoryGraph(story)` function.
-It expects scenes with their outgoing choices and returns missingStart, unreachable and deadEnds.
-The latter two lists identify scenes by id and title. A graph passes when missingStart is false
-and both lists are empty. Iterative depth-first search visits each reachable scene once and handles cycles.
-The work is O(scenes + choices). This function reads data without publishing or modifying it.
-Unit tests and isolated SQLite/HTTP integration tests cover the validator and publication endpoint.
-POST /api/stories/:id/publish reads the graph from the database, not the request body.
-A valid graph returns 200 with published=true. Invalid publication returns 409 and leaves the story unchanged:
+## Frontend
 
-```json
-{"error":"this story cannot be published","details":{"missingStart":false,"unreachable":[{"id":3,"title":"Scene C"}],"deadEnds":[{"id":2,"title":"Scene B"}]}}
-```
+The public library in `/` requests published Stories and links each Play action to `reader.html?story=ID`. The author workspace uses `/demo.html` to enter an explicitly simulated Author session, then `/author.html`, `/story.html?id=ID` and `/scene.html?id=ID` for real Story/Scene API operations. The session is navigation-only; it does not provide authentication or server authorization.
 
-## Approved shared contracts and integration status
+The Scene editor loads `/api/scenes/:id` and `/api/stories/:storyId`, displays outgoing Choices, filters destination options to the same Story, creates with `POST /api/scenes/:id/choices` and deletes with `DELETE /api/choices/:id`. It exposes loading, pending, empty, success and error states and renders server text with safe DOM APIs.
 
-The owner confirmed teammate approval of all six contracts during Mission 03:
+The real reader uses a published Story ID to call `POST /api/plays`, replaces the URL with `?play=ID`, loads `GET /api/plays/:id` on refresh, renders the persisted Scene and choices, and moves with `POST /api/plays/:id/choices`. Buttons are disabled while a move is pending, 409 errors preserve the current Scene, and ending Scenes show an explicit ending state.
 
-- Scene details include outgoing choices; Choice CRUD remains Partner B's responsibility.
-- Story deletion returns 409 if a playthrough belongs to that story or references one of its scenes.
-  Scene deletion returns 409 only if a playthrough currently references that scene. Plays at other scenes
-  in the same story do not block scene deletion. Successful deletion returns 204 with no body.
-- Story PATCH allows a same-story starting scene or null.
-- Ordinary PATCH cannot write published.
-- Creating/deleting a scene, changing isEnding, or changing the starting scene returns the story to draft.
-  Text-only edits and assigning an unchanged start/isEnding value preserve publication.
-- Only successful validation through the dedicated publication endpoint sets published=true.
+`reader.html?demo=1` remains a separate, clearly labelled six-scene visual demonstration. Its progress and honour value are simulated in `sessionStorage` only. No simulated honour or account/session value is presented as server functionality. Images are neutral placeholders or temporary local previews and are not uploaded or persisted.
 
-Related checks and writes use Prisma transactions so that a failed operation does not leave a partial update.
-Existing database relationships are unchanged: story deletion cascades to scenes and playthroughs;
-scene deletion cascades to related choices and current playthroughs and sets a removed startSceneId to null.
-The API playthrough guards run before deletion, preventing those playthrough cascades.
+## Tests and verification
 
-Partner B still needs to apply the agreed return-to-draft behavior to structural Choice mutations,
-including adding, removing or repointing a choice, in the same transaction as the mutation.
-This mission does not implement or modify Choice/Playthrough APIs. Cross-feature publication integrity
-is not considered complete until both partners' operations are integrated and tested together.
+The repository uses native Node tests and native `fetch` against temporary SQLite databases. The current `dev` baseline was clean-installed and verified with:
 
-## Backend tests
+- `npm.cmd ci`: exit 0.
+- `npm.cmd run setup` against an isolated SQLite file: exit 0.
+- `npx.cmd --no-install prisma validate`: exit 0.
+- `npm.cmd test`: **184 passed, 0 failed, 0 skipped**.
+- `npm.cmd audit`: **0 vulnerabilities**, exit 0.
+- `node --check` on all 20 JavaScript files: 0 failures.
+- `git diff --check`: exit 0.
 
-On Windows PowerShell, run `npm.cmd test`.
-Before running setup or manual Prisma commands, set `$env:RUST_LOG = "info"`.
-The tests use `node:test`, `node:assert/strict` and native `fetch`.
-They create a temporary SQLite database, set `DATABASE_URL` before importing the application,
-and apply the existing migrations with `prisma migrate deploy`. The test database is removed
-after the run; the development database is not used. Prisma subprocesses use `RUST_LOG=info`.
-The committed initial migration is required for the tests and clean-checkout setup.
+The native suite covers CRUD, persistence after reconnecting to SQLite, status/error behavior, pagination/filtering, Choice creation/deletion, Playthrough start/retrieval/movement, all three business rules, cycles, unreachable Scenes, dead ends and publication refusal.
 
-## Who did what
+## Known limitations and submission requirements
 
-- Partner A: Jean Remy Iradukunda owns Story, Scene, their editors and publication graph validation.
-  The current Mission 01/02/03 backend work used Codex assistance as described below; student review is pending.
-- Partner B: Azoz-eu (branch abdulaziz) owns Choice, Playthrough, the choice editor and player.
-  This mission did not implement those features or verify the teammate's completion status.
+- There is no `PATCH /api/choices/:id`; Choice labels and destinations cannot be edited after creation. This is intentionally outside the current implementation scope and must not be described as implemented.
+- The app has no authentication, accounts, permissions, persistent honour, uploads or drag-and-drop editor; these are outside the required Level 18 stack.
+- Browser acceptance is a manual walkthrough, not an automated browser test suite.
+- The seed is a small three-Scene development story. For the final demonstration, create a five-Scene text-only Story with one start, two branches and two endings, then show create → invalid publication → repair → publish → play to an ending.
+- The final submission still needs the team's required demonstration/video and a human review confirming that both partners understand the code and the contribution record.
 
-## Level reached, and why
+## Contributions and AI assistance
 
-Partner A's Story/Scene CRUD, starting-scene validation, publication and structural invalidation are implemented.
-Backend work targets Level 18. A complete grading level is not claimed: Partner B integration and tests,
-author/player frontend flows and final delivery checks remain.
+The project is a shared team project. The intended ownership split assigns Story/Scene/editor/publication work to Partner A and Choice/Playthrough/choice-editor/player work to Partner B. The current Git history on `dev` attributes the visible implementation commits, including the Choice/Playthrough and reader commits, to Jean Remy Iradukunda; it does not provide source/history evidence that a teammate authored those commits. The final contribution record must therefore be confirmed by the team rather than inferred from the role split.
 
-## What does not work
+Codex was used as an engineering assistant for implementation drafts, tests, documentation and verification. Students remain responsible for reviewing, understanding and being able to explain the code, API contracts, Prisma relations, business rules and test evidence. No AI feature is part of the application.
 
-Partner B's Choice/Playthrough APIs and their publication invalidation have not been integrated here.
-The production Choice editor and player remain integration work. Authentication, server authorization,
-image storage and persistent honour are not implemented. Mission 06 provides labelled visual prototypes.
+## Important files
 
-## Author frontend
-
-Open `/` for the public published-story homepage and library. Use `/demo.html` to explicitly open a
-simulated Author session, then `/author.html` for publication filters, pagination and story creation.
-This client-side session changes navigation only; the server does not enforce account permissions yet.
-Each story opens `/story.html?id=ID` for details, same-story starting-scene selection, scene creation,
-publication diagnostics and protected deletion. `/scene.html?id=ID` edits scene text and ending status,
-and supports protected deletion. Failed requests keep form values; saves disable action controls while pending.
-Unsaved story/scene changes trigger the browser's navigation warning. Publication requires saving story changes first.
-
-The architecture uses static HTML pages with ES modules (`home.js`, `list.js`, `story.js`, `scene.js`).
-`api.js` centralizes Fetch and JSON error handling; `ui.js` contains small shared DOM helpers;
-`theme.css` provides shared palette, typography, focus and control styles; `studio.css`, `home.css`,
-`auth.css` and `reader.css` provide page layouts. `styles.css` remains as the earlier stylesheet.
-Author text is rendered with textContent, not HTML.
-No framework, build step, additional dependency or external font is required.
-Filtered pagination uses the existing array length: a full page permits Next; an empty final page permits Previous.
-The API does not provide total counts, and changing the filter returns to page 1.
-
-The Scene page reserves `#choices` with `data-scene-id`. Partner B's module initialization and refresh contract
-still need agreement before that container is wired. Disabled Choice controls are visual handoff examples.
-It currently has no Choice or Playthrough operations.
-These are author interfaces; published filtering is discovery support, not access control.
-
-Mission 05 exercised the author workflows in a real browser at 1440 x 900 and 390 x 844, including
-pagination/filtering, publication diagnostics, protected deletion, persistence and failed-request recovery.
-A long unbroken story title exposed narrow-screen overflow; text wrapping and shrinkable containers fix it.
-Shared color variables and --font-body/--font-heading allow Partner B to reuse the typography and controls.
-The player layout and Choice module remain Partner B's work.
-
-The complete native suite passed 151 tests. All 15 JavaScript files passed syntax checks, and Prisma validation
-passed. Browser acceptance is a performed walkthrough, not an automated DOM test suite or physical-device test.
-See [frontend acceptance](docs/frontend-acceptance.md) for the actual cases, evidence and integration limits.
-
-## Mission 06 visual previews
-
-| URL | Behavior |
-| --- | --- |
-| `/` or `/index.html` | Dynamic published-story discovery, featured first record, pagination and retry |
-| `/author.html` | Real Story CRUD library inside an explicitly simulated Author session |
-| `/story.html?id=ID` | Real Story configuration, starting scene and publication diagnostics |
-| `/scene.html?id=ID` | Real Scene editing, temporary local image preview, read-only Choice handoff |
-| `/reader.html?demo=1` | Isolated branching visual demo with six scenes and two endings |
-| `/reader.html?story=ID` or `?scene=ID` | Read-only real API preview; no real player movement |
-| `/login.html`, `/register.html` | Mock forms with fixed sample passwords; no real authentication |
-| `/login.html?expired=1`, `/403.html`, `/demo.html` | Session-expiry/permission prototypes and explicit test controls |
-
-Demo progress/roles use sessionStorage for this tab only. Honour is a sample visual value. File previews
-use object URLs and disappear on reload; images are not uploaded or saved. The six-scene fixture is generic
-development content, not the final story. No Red Dead Redemption assets are included.
-
-Mission 06 reran the native suite: **153 passed, 0 failed, 0 skipped**. All 23 JavaScript files passed
-syntax checks; Prisma validation and git diff --check passed. Desktop walkthroughs and responsive geometry
-checks ran in a real browser. Browser capture/input failures left mobile screenshots, complete keyboard
-acceptance and reliable fullscreen entry/exit verification incomplete. This is not a full acceptance pass.
-See [Mission 06 acceptance](docs/mission06-acceptance.md), [design QA](design-qa.md) and
-[frontend integration plan](docs/frontend-integration-plan.md) before approving the milestone.
-
-## AI assistance (Missions 01–06)
-
-Codex (OpenAI) generated story details/updates/deletion, ping, pagination, scene CRUD, starting-scene
-assignment, graph validation/publication, structural invalidation, associated automated tests,
-SQLite ignore-rule additions and this documentation.
-Codex also generated validated publication filtering and its focused integration tests.
-It generated the responsive author library, Story/Scene editor pages and their vanilla JavaScript modules.
-During Mission 05 it performed the browser walkthrough, added the isolated demo command, fixed the observed
-mobile overflow and recorded acceptance results. Screenshots contain only seed/synthetic demonstration data.
-During Mission 06 Codex generated the shared cinematic styles, public homepage, revised Studio, mock auth
-screens, isolated reader design demonstration, neutral geometric placeholder and integration documentation.
-It added two native regression tests and executed browser interactions. Remaining browser verification
-limits are recorded explicitly; student review and explanation remain required. This is not a claim that
-the students manually authored generated code or that Partner B's production features were implemented.
-It executed local checks and reviewed the existing schema and migration. The unchanged migration
-was committed after the owner confirmed teammate approval. The students must review and understand
-the implementation before presenting it; this text does not claim that they manually authored generated code.
-The private classroom knowledge base was consulted during Mission 02. The original assignment PDF
-and exact source of some classroom archives remained inaccessible; full course compliance is not certified.
-
-Course: Web programming 2 (JavaScript). Semester: S3 - EPITA Bachelor in Computer Science
+- `src/app.js` — Express routes, validation, transactions and error middleware.
+- `src/story-validation.js` — pure publication graph validation.
+- `prisma/schema.prisma` and `prisma/migrations/` — relational schema and committed migration.
+- `prisma/seed.js` — small development story.
+- `public/api.js` — shared Fetch/error/204 helper.
+- `public/studio.js`, `public/scene.js` — author Scene and Choice editor.
+- `public/reader-preview.js` — demo and persisted reader paths.
+- `test/stories.test.js`, `test/story-validation.test.js` — native HTTP and unit tests.
