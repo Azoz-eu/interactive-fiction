@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { demoStory, demoHonor } from "./demo-story.js";
 import { getDemoSession } from "./demo-session.js";
-import { showMessage } from "./ui.js";
+import { mediaUrl, showMessage } from "./ui.js";
 const params = new URLSearchParams(location.search);
 const isDemo = params.get("demo") === "1";
 const isScenePreview = !isDemo && Boolean(params.get("scene"));
@@ -10,15 +10,48 @@ const status = document.querySelector("#status");
 const content = document.querySelector("#reader-content");
 const choices = document.querySelector("#reader-choices");
 const fullscreen = document.querySelector("#fullscreen");
+const introPanel = document.querySelector("#intro-panel");
+const introVideo = document.querySelector("#intro-video");
+const skipIntro = document.querySelector("#skip-intro");
 let story;
 let scene;
 let playthrough;
 let honor = 0;
 let choiceBusy = false;
+let introSkipped = false;
 
 function setChoiceBusy(busy) {
   choiceBusy = busy;
   for (const button of choices.querySelectorAll("button")) button.disabled = busy || !isDemo && !isRealPlayer || scene.isEnding;
+}
+
+function renderSceneMedia() {
+  const art = document.querySelector("#reader-art");
+  const source = mediaUrl(scene?.imagePath);
+  if (source) {
+    const image = document.createElement("img");
+    image.id = "reader-scene-image";
+    image.src = source;
+    image.alt = scene.title;
+    art.replaceChildren(image);
+    art.removeAttribute("aria-hidden");
+  } else {
+    const placeholder = document.createElement("span");
+    placeholder.textContent = "Scene illustration\nNeutral visual placeholder";
+    art.replaceChildren(placeholder);
+    art.setAttribute("aria-hidden", "true");
+  }
+}
+
+function renderIntroduction() {
+  const source = isRealPlayer && !introSkipped ? mediaUrl(story?.introVideoPath) : "";
+  if (!source) {
+    introPanel.hidden = true;
+    introVideo.removeAttribute("src");
+    return;
+  }
+  introVideo.src = source;
+  introPanel.hidden = false;
 }
 
 function render(focus = false, message = "") {
@@ -27,6 +60,8 @@ function render(focus = false, message = "") {
   const heading = document.querySelector("#scene-title");
   heading.textContent = scene.title;
   document.querySelector("#reader-art").dataset.tone = String(scene.id % 6 + 1);
+  renderSceneMedia();
+  renderIntroduction();
   document.querySelector("#narrative").replaceChildren(...scene.body.split("\n").filter(Boolean).map((text) => {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -102,6 +137,7 @@ async function load() {
   document.querySelector("#reader-stage").setAttribute("aria-busy", "true");
   document.querySelector("#retry").hidden = true;
   choiceBusy = false;
+  introSkipped = false;
   showMessage(status, "Loading scene…");
   try {
     if (isDemo) {
@@ -151,6 +187,11 @@ document.querySelector("#restart").addEventListener("click", () => {
   scene = demoStory.scenes[0]; honor = 0; saveDemoProgress(); render(true);
 });
 document.querySelector("#retry").addEventListener("click", load);
+skipIntro.addEventListener("click", () => {
+  introSkipped = true;
+  introVideo.pause();
+  renderIntroduction();
+});
 document.querySelector("#show-honor").addEventListener("change", () => {
   document.querySelector("#honor-panel").hidden = !document.querySelector("#show-honor").checked;
 });

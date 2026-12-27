@@ -15,3 +15,7 @@ export function renderPublication(element, published) {
   element.textContent = published ? "Published" : "Draft";
   element.classList.toggle("published", published);
 }
+
+export function mediaUrl(reference) {
+  return reference ? "/media/" + reference.split("/").map(encodeURIComponent).join("/") : "";
+}

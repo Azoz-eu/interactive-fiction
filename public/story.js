@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { getId, renderPublication, showMessage } from "./ui.js";
+import { getId, mediaUrl, renderPublication, showMessage } from "./ui.js";
 import { requireAuthorDemo } from "./demo-session.js";
 
 const id = getId();
@@ -11,6 +11,7 @@ const publication = document.querySelector("#publication");
 const validation = document.querySelector("#validation");
 let story;
 let scenes = [];
+let introVideoPreviewUrl;
 
 function setBusy(busy) {
   for (const control of document.querySelectorAll("[data-write]")) control.disabled = busy;
@@ -22,11 +23,76 @@ function hasUnsavedChanges() {
     (form.elements.startSceneId.value === "" ? null : Number(form.elements.startSceneId.value)) !== story.startSceneId);
 }
 
+function renderIntroVideo() {
+  const video = document.querySelector("#intro-video-preview");
+  const caption = document.querySelector("#intro-video-caption");
+  const source = introVideoPreviewUrl || mediaUrl(story?.introVideoPath);
+  if (source) {
+    video.src = source;
+    video.hidden = false;
+    caption.hidden = true;
+  } else {
+    video.removeAttribute("src");
+    video.hidden = true;
+    caption.hidden = false;
+  }
+  document.querySelector("#clear-intro-video").disabled = !introVideoPreviewUrl && !story?.introVideoPath;
+  document.querySelector("#intro-video-status").textContent = introVideoPreviewUrl ? "Preview ready. Save to persist it." : story?.introVideoPath ? "Saved video is available to the reader." : "No video saved.";
+}
+
+function clearIntroVideoPreview() {
+  if (introVideoPreviewUrl) URL.revokeObjectURL(introVideoPreviewUrl);
+  introVideoPreviewUrl = undefined;
+}
+
+async function uploadIntroVideo() {
+  const file = document.querySelector("#intro-video-file").files[0];
+  if (!file) return showMessage(document.querySelector("#intro-video-status"), "Choose a video first.", true);
+  if (file.size > 50 * 1024 * 1024) return showMessage(document.querySelector("#intro-video-status"), "Video files must be 50 MB or smaller.", true);
+  const body = new FormData();
+  body.append("file", file);
+  setBusy(true);
+  showMessage(document.querySelector("#intro-video-status"), "Uploading video...");
+  try {
+    story = await api(`/api/stories/${id}/intro-video`, { method: "POST", body });
+    clearIntroVideoPreview();
+    document.querySelector("#intro-video-file").value = "";
+    renderIntroVideo();
+    showStoryState();
+    showMessage(status, "Introduction video saved.");
+  } catch (error) {
+    showMessage(document.querySelector("#intro-video-status"), error.message, true);
+  } finally { setBusy(false); }
+}
+
+async function removeIntroVideo() {
+  if (introVideoPreviewUrl && !story?.introVideoPath) {
+    clearIntroVideoPreview();
+    document.querySelector("#intro-video-file").value = "";
+    renderIntroVideo();
+    return;
+  }
+  setBusy(true);
+  showMessage(document.querySelector("#intro-video-status"), "Removing video...");
+  try {
+    await api(`/api/stories/${id}/intro-video`, { method: "DELETE" });
+    story.introVideoPath = null;
+    clearIntroVideoPreview();
+    document.querySelector("#intro-video-file").value = "";
+    renderIntroVideo();
+    showStoryState();
+    showMessage(status, "Introduction video removed.");
+  } catch (error) {
+    showMessage(document.querySelector("#intro-video-status"), error.message, true);
+  } finally { setBusy(false); }
+}
+
 function showStoryState() {
   document.querySelector("#heading").textContent = story.title;
   document.title = `${story.title} | Story editor`;
   publication.hidden = false;
   renderPublication(publication, story.published);
+  renderIntroVideo();
   const preview = document.querySelector("#preview");
   preview.href = "reader.html?story=" + story.id;
   preview.hidden = false;
@@ -168,4 +234,19 @@ window.addEventListener("beforeunload", (event) => {
 document.querySelector("#preview").addEventListener("click", (event) => {
   if (hasUnsavedChanges()) { event.preventDefault(); showMessage(status, "Save story changes before previewing.", true); }
 });
+document.querySelector("#intro-video-file").addEventListener("change", () => {
+  const file = document.querySelector("#intro-video-file").files[0];
+  clearIntroVideoPreview();
+  if (file) {
+    if (file.size > 50 * 1024 * 1024) {
+      renderIntroVideo();
+      showMessage(document.querySelector("#intro-video-status"), "Video files must be 50 MB or smaller.", true);
+      return;
+    }
+    introVideoPreviewUrl = URL.createObjectURL(file);
+  }
+  renderIntroVideo();
+});
+document.querySelector("#upload-intro-video").addEventListener("click", uploadIntroVideo);
+document.querySelector("#clear-intro-video").addEventListener("click", removeIntroVideo);
 if (requireAuthorDemo()) load();

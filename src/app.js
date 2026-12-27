@@ -1,10 +1,49 @@
 import express from "express";
+import multer from "multer";
 import { prisma } from "./db.js";
 import { validateStoryGraph } from "./story-validation.js";
+import { MEDIA_ROOT, MediaValidationError, removeMedia, saveMedia, validateUpload } from "./media.js";
 
 export const app = express();
 app.use(express.json());
+app.use("/media", express.static(MEDIA_ROOT, { fallthrough: true, index: false, dotfiles: "deny" }));
 app.use(express.static("public"));
+
+const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } }).single("file");
+const videoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 0 } }).single("file");
+
+function requireUpload(upload, kind) {
+  return (req, res, next) => upload(req, res, (error) => {
+    if (error instanceof multer.MulterError) {
+      if (error.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: `${kind} file is too large` });
+      return res.status(400).json({ error: "invalid multipart upload" });
+    }
+    if (error) return next(error);
+    try {
+      req.media = validateUpload(req.file, kind);
+      next();
+    } catch (validationError) {
+      if (validationError instanceof MediaValidationError) return res.status(400).json({ error: validationError.message });
+      next(validationError);
+    }
+  });
+}
+
+async function replaceMedia(buffer, definition, kind, update) {
+  const nextReference = await saveMedia(buffer, definition, kind);
+  try {
+    const result = await update(nextReference);
+    if (result.previousReference) {
+      try { await removeMedia(result.previousReference); }
+      catch (error) { console.error("could not remove replaced media", error); }
+    }
+    return result.record;
+  } catch (error) {
+    try { await removeMedia(nextReference); }
+    catch (cleanupError) { console.error("could not clean up failed media save", cleanupError); }
+    throw error;
+  }
+}
 
 // Server liveness only; this does not query the database.
 app.get("/api/ping", (req, res) => res.json({ ok: true }));
@@ -108,6 +147,36 @@ app.patch("/api/stories/:id", async (req, res) => {
   res.json(story);
 });
 
+app.post("/api/stories/:id/intro-video", requireUpload(videoUpload, "video"), async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+  const story = await replaceMedia(req.file.buffer, req.media, "video", async (nextReference) => {
+    const result = await prisma.$transaction(async (tx) => {
+      const current = await tx.story.findUniqueOrThrow({ where: { id }, select: { introVideoPath: true } });
+      const record = await tx.story.update({ where: { id }, data: { introVideoPath: nextReference, published: false } });
+      return { record, previousReference: current.introVideoPath };
+    });
+    return result;
+  });
+  res.json(story);
+});
+
+app.delete("/api/stories/:id/intro-video", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid story id" });
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await tx.story.findUniqueOrThrow({ where: { id }, select: { introVideoPath: true } });
+    if (!current.introVideoPath) return { previousReference: null };
+    await tx.story.update({ where: { id }, data: { introVideoPath: null, published: false } });
+    return { previousReference: current.introVideoPath };
+  });
+  if (result.previousReference) {
+    try { await removeMedia(result.previousReference); }
+    catch (error) { console.error("could not remove story intro video", error); }
+  }
+  res.status(204).end();
+});
+
 app.post("/api/stories/:id/publish", async (req, res) => {
   const id = parsePositiveInt(req.params.id);
   if (id === null) return res.status(400).json({ error: "invalid story id" });
@@ -179,6 +248,38 @@ app.post("/api/stories/:id/scenes", async (req, res) => {
     return created;
   });
   res.status(201).json(scene);
+});
+
+app.post("/api/scenes/:id/image", requireUpload(imageUpload, "image"), async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid scene id" });
+  const scene = await replaceMedia(req.file.buffer, req.media, "image", async (nextReference) => {
+    const result = await prisma.$transaction(async (tx) => {
+      const current = await tx.scene.findUniqueOrThrow({ where: { id }, select: { imagePath: true, storyId: true } });
+      const record = await tx.scene.update({ where: { id }, data: { imagePath: nextReference } });
+      await tx.story.update({ where: { id: current.storyId }, data: { published: false } });
+      return { record, previousReference: current.imagePath };
+    });
+    return result;
+  });
+  res.json(scene);
+});
+
+app.delete("/api/scenes/:id/image", async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
+  if (id === null) return res.status(400).json({ error: "invalid scene id" });
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await tx.scene.findUniqueOrThrow({ where: { id }, select: { imagePath: true, storyId: true } });
+    if (!current.imagePath) return { previousReference: null };
+    await tx.scene.update({ where: { id }, data: { imagePath: null } });
+    await tx.story.update({ where: { id: current.storyId }, data: { published: false } });
+    return { previousReference: current.imagePath };
+  });
+  if (result.previousReference) {
+    try { await removeMedia(result.previousReference); }
+    catch (error) { console.error("could not remove scene image", error); }
+  }
+  res.status(204).end();
 });
 
 app.post("/api/scenes/:id/choices", async (req, res) => {

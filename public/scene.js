@@ -1,7 +1,7 @@
 import { api } from "./api.js";
-import { getId, renderPublication, showMessage } from "./ui.js";
+import { getId, mediaUrl, renderPublication, showMessage } from "./ui.js";
 import { requireAuthorDemo } from "./demo-session.js";
-import { renderSceneList, renderDiagnostics, renderChoiceEditor, initImagePreview } from "./studio.js";
+import { renderSceneList, renderDiagnostics, renderChoiceEditor } from "./studio.js";
 
 const id = getId();
 const editor = document.querySelector("#editor");
@@ -11,6 +11,7 @@ const publication = document.querySelector("#publication");
 let scene;
 let parentStory;
 let outgoingChoices = [];
+let imagePreviewUrl;
 
 function setBusy(busy) {
   for (const control of document.querySelectorAll("[data-write]")) control.disabled = busy;
@@ -19,6 +20,70 @@ function setBusy(busy) {
 function hasUnsavedChanges() {
   return scene && (form.elements.title.value.trim() !== scene.title ||
     form.elements.body.value !== scene.body || form.elements.isEnding.checked !== scene.isEnding);
+}
+
+function renderSceneImage() {
+  const image = document.querySelector("#image-preview");
+  const caption = document.querySelector("#image-caption");
+  const source = imagePreviewUrl || mediaUrl(scene?.imagePath);
+  if (source) {
+    image.src = source;
+    image.hidden = false;
+    caption.hidden = true;
+  } else {
+    image.removeAttribute("src");
+    image.hidden = true;
+    caption.hidden = false;
+  }
+  document.querySelector("#clear-image").disabled = !imagePreviewUrl && !scene?.imagePath;
+  document.querySelector("#image-status").textContent = imagePreviewUrl ? "Preview ready. Save to persist it." : scene?.imagePath ? "Saved image is available to the reader." : "No image saved.";
+}
+
+function clearImagePreview() {
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  imagePreviewUrl = undefined;
+}
+
+async function uploadImage() {
+  const file = document.querySelector("#image-file").files[0];
+  if (!file) return showMessage(document.querySelector("#image-status"), "Choose an image first.", true);
+  if (file.size > 5 * 1024 * 1024) return showMessage(document.querySelector("#image-status"), "Image files must be 5 MB or smaller.", true);
+  const body = new FormData();
+  body.append("file", file);
+  setBusy(true);
+  showMessage(document.querySelector("#image-status"), "Uploading image...");
+  try {
+    scene = await api(`/api/scenes/${id}/image`, { method: "POST", body });
+    clearImagePreview();
+    document.querySelector("#image-file").value = "";
+    renderSceneImage();
+    await refreshStory();
+    showMessage(status, "Scene image saved.");
+  } catch (error) {
+    showMessage(document.querySelector("#image-status"), error.message, true);
+  } finally { setBusy(false); }
+}
+
+async function removeImage() {
+  if (imagePreviewUrl && !scene?.imagePath) {
+    clearImagePreview();
+    document.querySelector("#image-file").value = "";
+    renderSceneImage();
+    return;
+  }
+  setBusy(true);
+  showMessage(document.querySelector("#image-status"), "Removing image...");
+  try {
+    await api(`/api/scenes/${id}/image`, { method: "DELETE" });
+    scene.imagePath = null;
+    clearImagePreview();
+    document.querySelector("#image-file").value = "";
+    renderSceneImage();
+    await refreshStory();
+    showMessage(status, "Scene image removed.");
+  } catch (error) {
+    showMessage(document.querySelector("#image-status"), error.message, true);
+  } finally { setBusy(false); }
 }
 
 async function refreshStory(choiceMessage = "") {
@@ -65,6 +130,7 @@ async function load() {
     form.elements.title.value = scene.title;
     form.elements.body.value = scene.body;
     form.elements.isEnding.checked = scene.isEnding;
+    renderSceneImage();
     document.querySelector("#heading").textContent = scene.title;
     document.title = `${scene.title} | Scene editor`;
     const storyLink = document.querySelector("#story-link");
@@ -164,4 +230,19 @@ document.querySelector("#publish").addEventListener("click", async () => {
 document.querySelector("#preview").addEventListener("click", (event) => {
   if (hasUnsavedChanges()) { event.preventDefault(); showMessage(status, "Save scene changes before previewing.", true); }
 });
-if (requireAuthorDemo()) { initImagePreview(); load(); }
+document.querySelector("#image-file").addEventListener("change", () => {
+  const file = document.querySelector("#image-file").files[0];
+  clearImagePreview();
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) {
+      renderSceneImage();
+      showMessage(document.querySelector("#image-status"), "Image files must be 5 MB or smaller.", true);
+      return;
+    }
+    imagePreviewUrl = URL.createObjectURL(file);
+  }
+  renderSceneImage();
+});
+document.querySelector("#upload-image").addEventListener("click", uploadImage);
+document.querySelector("#clear-image").addEventListener("click", removeImage);
+if (requireAuthorDemo()) load();
