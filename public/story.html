@@ -10,7 +10,6 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="studio-header"><a class="brand" href="author.html">Story Studio</a><h1 id="heading">Story editor</h1><span id="publication" class="badge" hidden></span><div class="actions"><a id="preview" class="button secondary" hidden>Preview</a><button id="publish" data-write disabled>Publish story</button><a href="author.html">My stories</a></div></header>
-  <p class="demo-notice">Author visual session. Story, Scene and media changes use the real API. Account permissions are not enforced.</p>
   <p id="status" class="message studio-status" role="status" aria-live="polite">Loading story...</p>
   <main id="main" tabindex="-1">
     <div id="editor" class="studio-grid" hidden>
@@ -22,7 +21,7 @@
       </aside>
       <section class="studio-center" aria-labelledby="details-heading">
         <p class="eyebrow">Story configuration</p><h2 id="details-heading">Shape the next chapter.</h2>
-        <div class="media-placeholder intro-video-placeholder"><video id="intro-video-preview" controls preload="metadata" hidden></video><span id="intro-video-caption">Story introduction video<br>No saved video</span></div>
+        <div class="media-surface intro-video-surface"><video id="intro-video-preview" controls preload="metadata" hidden></video><span id="intro-video-caption">Story introduction video<br>No saved video</span></div>
         <details class="image-controls" open><summary>Story introduction video</summary><label for="intro-video-file">MP4 or WebM (maximum 30 MB)</label><input id="intro-video-file" type="file" accept="video/mp4,video/webm"><div class="actions"><button id="upload-intro-video" class="secondary" data-write type="button">Save video</button><button id="clear-intro-video" class="secondary" data-write type="button">Remove video</button></div><p id="intro-video-status" class="hint" role="status" aria-live="polite">No video saved.</p></details>
         <form id="story-form"><fieldset data-write>
           <label for="title">Title</label><input id="title" name="title" required>
@@ -35,7 +34,7 @@
       <aside class="studio-right">
         <section aria-labelledby="publish-heading"><h2 id="publish-heading">Story validation</h2><p class="hint">Publication checks the stored graph for a starting scene, unreachable scenes and unmarked dead ends.</p><div id="validation" aria-live="polite"></div></section>
         <section aria-labelledby="delete-heading"><h2 id="delete-heading">Delete story</h2><p class="hint">Scenes and choices are also removed. Existing playthroughs protect affected stories.</p><button id="delete" class="danger" data-write>Delete story</button></section>
-        <p class="studio-links"><a href="index.html">Reader library</a> / <a href="demo.html">Visual test controls</a></p>
+        <p class="studio-links"><a href="index.html">Reader library</a></p>
       </aside>
     </div>
   </main>

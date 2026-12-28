@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateStoryGraph } from "../src/story-validation.js";
 import { api } from "../public/api.js";
-import { demoStory } from "../public/demo-story.js";
 
 const projectDirectory = fileURLToPath(new URL("../", import.meta.url));
 const prismaCli = join(projectDirectory, "node_modules/prisma/build/index.js");
@@ -79,26 +78,14 @@ test("the public homepage and author library remain separate static interfaces",
   assert.doesNotMatch(homeHtml, /id="create"/);
   const author = await fetch(baseUrl + "/author.html");
   assert.equal(author.status, 200);
-  assert.match(await author.text(), /id="create"/);
-  for (const path of ["/login.html", "/register.html", "/403.html", "/reader.html", "/theme.css", "/studio.css"]) {
+  const authorHtml = await author.text();
+  assert.match(authorHtml, /id="create"/);
+  assert.doesNotMatch(authorHtml, /demo|session/i);
+  for (const path of ["/reader.html", "/theme.css", "/studio.css"]) {
     const response = await fetch(baseUrl + path);
     assert.equal(response.status, 200, path);
     await response.text();
   }
-});
-
-test("the isolated reader demonstration has six compatible scenes, branching choices and two valid endings", () => {
-  assert.equal(demoStory.scenes.length, 6);
-  assert.equal(demoStory.scenes.filter((scene) => scene.isEnding).length, 2);
-  assert.deepEqual(validateStoryGraph(demoStory), { missingStart: false, unreachable: [], deadEnds: [] });
-  for (const scene of demoStory.scenes) {
-    assert.equal(scene.storyId, demoStory.id);
-    for (const choice of scene.choices) {
-      assert.equal(choice.fromSceneId, scene.id);
-      assert.ok(demoStory.scenes.some((target) => target.id === choice.toSceneId));
-    }
-  }
-  assert.ok(demoStory.scenes.some((scene) => scene.choices.length > 1));
 });
 
 test("the frontend Fetch helper supports saving records, HTTP errors and empty deletion responses", async () => {
@@ -516,7 +503,7 @@ test("POST /api/stories/:id/scenes creates and persists a scene owned by the rou
   });
   assert.equal(response.status, 201);
   const scene = await response.json();
-  assert.deepEqual(scene, { id: scene.id, title: "The exit", body: "  You made it.  ", isEnding: true, imagePath: null, storyId: story.id });
+  assert.deepEqual(scene, { id: scene.id, title: "The exit", body: "  You made it.  ", isEnding: true, imagePath: null, videoPath: null, storyId: story.id });
   assert.deepEqual(await prisma.scene.findUnique({ where: { id: scene.id } }), scene);
   const listResponse = await fetch(`${baseUrl}/api/stories/${story.id}/scenes`);
   assert.equal(listResponse.status, 200);
@@ -776,6 +763,49 @@ test("scene image uploads validate, replace, persist across server restart and d
   assert.equal(await removed.text(), "");
   assert.equal((await prisma.scene.findUnique({ where: { id: scene.id } })).imagePath, null);
   assert.equal((await fetch(`${baseUrl}/media/${replacedScene.imagePath}`)).status, 404);
+});
+
+test("scene video uploads support replacement, persistence, range serving and deletion", async () => {
+  const story = await prisma.story.create({ data: { title: "Scene video parent", published: true } });
+  const scene = await prisma.scene.create({ data: { title: "Video scene", storyId: story.id } });
+  const invalid = await fetch(`${baseUrl}/api/scenes/${scene.id}/video`, {
+    method: "POST", body: multipartFile(Buffer.from("not a video"), "video/mp4", "fake.mp4"),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal((await prisma.scene.findUnique({ where: { id: scene.id } })).videoPath, null);
+
+  const mp4 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00]);
+  const uploaded = await fetch(`${baseUrl}/api/scenes/${scene.id}/video`, {
+    method: "POST", body: multipartFile(mp4, "video/mp4", "scene.mp4"),
+  });
+  assert.equal(uploaded.status, 200);
+  const saved = await uploaded.json();
+  assert.match(saved.videoPath, /^story-videos\/[a-f0-9-]+\.mp4$/);
+  const range = await fetch(`${baseUrl}/media/${saved.videoPath}`, { headers: { Range: "bytes=0-7" } });
+  assert.equal(range.status, 206);
+  assert.match(range.headers.get("content-type"), /^video\/mp4/);
+  assert.equal(range.headers.get("content-range"), `bytes 0-7/${mp4.length}`);
+  assert.equal((await range.arrayBuffer()).byteLength, 8);
+  assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).published, false);
+
+  const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01]);
+  const replaced = await fetch(`${baseUrl}/api/scenes/${scene.id}/video`, {
+    method: "POST", body: multipartFile(webm, "video/webm", "scene.webm"),
+  });
+  assert.equal(replaced.status, 200);
+  const replacedScene = await replaced.json();
+  assert.match(replacedScene.videoPath, /\.webm$/);
+  assert.equal((await fetch(`${baseUrl}/media/${saved.videoPath}`)).status, 404);
+
+  await prisma.$disconnect();
+  const persisted = await fetch(`${baseUrl}/api/scenes/${scene.id}`);
+  assert.equal(persisted.status, 200);
+  assert.equal((await persisted.json()).videoPath, replacedScene.videoPath);
+  const removed = await fetch(`${baseUrl}/api/scenes/${scene.id}/video`, { method: "DELETE" });
+  assert.equal(removed.status, 204);
+  assert.equal(await removed.text(), "");
+  assert.equal((await prisma.scene.findUnique({ where: { id: scene.id } })).videoPath, null);
+  assert.equal((await fetch(`${baseUrl}/media/${replacedScene.videoPath}`)).status, 404);
 });
 
 test("story introduction video uploads support range serving, replacement, persistence and deletion", async () => {

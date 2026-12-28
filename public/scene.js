@@ -1,6 +1,5 @@
 import { api } from "./api.js";
 import { getId, mediaUrl, renderPublication, showMessage } from "./ui.js";
-import { requireAuthorDemo } from "./demo-session.js";
 import { renderSceneList, renderDiagnostics, renderChoiceEditor } from "./studio.js";
 
 const id = getId();
@@ -12,6 +11,7 @@ let scene;
 let parentStory;
 let outgoingChoices = [];
 let imagePreviewUrl;
+let videoPreviewUrl;
 
 function setBusy(busy) {
   for (const control of document.querySelectorAll("[data-write]")) control.disabled = busy;
@@ -42,6 +42,28 @@ function renderSceneImage() {
 function clearImagePreview() {
   if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
   imagePreviewUrl = undefined;
+}
+
+function renderSceneVideo() {
+  const video = document.querySelector("#video-preview");
+  const caption = document.querySelector("#video-caption");
+  const source = videoPreviewUrl || mediaUrl(scene?.videoPath);
+  if (source) {
+    video.src = source;
+    video.hidden = false;
+    caption.hidden = true;
+  } else {
+    video.removeAttribute("src");
+    video.hidden = true;
+    caption.hidden = false;
+  }
+  document.querySelector("#clear-video").disabled = !videoPreviewUrl && !scene?.videoPath;
+  document.querySelector("#video-status").textContent = videoPreviewUrl ? "Preview ready. Save to persist it." : scene?.videoPath ? "Saved video is available to the reader." : "No video saved.";
+}
+
+function clearVideoPreview() {
+  if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+  videoPreviewUrl = undefined;
 }
 
 async function uploadImage() {
@@ -83,6 +105,48 @@ async function removeImage() {
     showMessage(status, "Scene image removed.");
   } catch (error) {
     showMessage(document.querySelector("#image-status"), error.message, true);
+  } finally { setBusy(false); }
+}
+
+async function uploadVideo() {
+  const file = document.querySelector("#video-file").files[0];
+  if (!file) return showMessage(document.querySelector("#video-status"), "Choose a video first.", true);
+  if (file.size > 30 * 1024 * 1024) return showMessage(document.querySelector("#video-status"), "Video files must be 30 MB or smaller.", true);
+  const body = new FormData();
+  body.append("file", file);
+  setBusy(true);
+  showMessage(document.querySelector("#video-status"), "Uploading video...");
+  try {
+    scene = await api(`/api/scenes/${id}/video`, { method: "POST", body });
+    clearVideoPreview();
+    document.querySelector("#video-file").value = "";
+    renderSceneVideo();
+    await refreshStory();
+    showMessage(status, "Scene video saved.");
+  } catch (error) {
+    showMessage(document.querySelector("#video-status"), error.message, true);
+  } finally { setBusy(false); }
+}
+
+async function removeVideo() {
+  if (videoPreviewUrl && !scene?.videoPath) {
+    clearVideoPreview();
+    document.querySelector("#video-file").value = "";
+    renderSceneVideo();
+    return;
+  }
+  setBusy(true);
+  showMessage(document.querySelector("#video-status"), "Removing video...");
+  try {
+    await api(`/api/scenes/${id}/video`, { method: "DELETE" });
+    scene.videoPath = null;
+    clearVideoPreview();
+    document.querySelector("#video-file").value = "";
+    renderSceneVideo();
+    await refreshStory();
+    showMessage(status, "Scene video removed.");
+  } catch (error) {
+    showMessage(document.querySelector("#video-status"), error.message, true);
   } finally { setBusy(false); }
 }
 
@@ -131,6 +195,7 @@ async function load() {
     form.elements.body.value = scene.body;
     form.elements.isEnding.checked = scene.isEnding;
     renderSceneImage();
+    renderSceneVideo();
     document.querySelector("#heading").textContent = scene.title;
     document.title = `${scene.title} | Scene editor`;
     const storyLink = document.querySelector("#story-link");
@@ -245,4 +310,19 @@ document.querySelector("#image-file").addEventListener("change", () => {
 });
 document.querySelector("#upload-image").addEventListener("click", uploadImage);
 document.querySelector("#clear-image").addEventListener("click", removeImage);
-if (requireAuthorDemo()) load();
+document.querySelector("#video-file").addEventListener("change", () => {
+  const file = document.querySelector("#video-file").files[0];
+  clearVideoPreview();
+  if (file) {
+    if (file.size > 30 * 1024 * 1024) {
+      renderSceneVideo();
+      showMessage(document.querySelector("#video-status"), "Video files must be 30 MB or smaller.", true);
+      return;
+    }
+    videoPreviewUrl = URL.createObjectURL(file);
+  }
+  renderSceneVideo();
+});
+document.querySelector("#upload-video").addEventListener("click", uploadVideo);
+document.querySelector("#clear-video").addEventListener("click", removeVideo);
+load();

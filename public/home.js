@@ -1,6 +1,5 @@
 import { api } from "./api.js";
 import { showMessage } from "./ui.js";
-import { demoStory } from "./demo-story.js";
 const status = document.querySelector("#status");
 const previous = document.querySelector("#previous");
 const next = document.querySelector("#next");
@@ -27,17 +26,17 @@ async function load(requestedPage = page) {
     }
     if (!hasFeatured && !stories.length) {
       document.querySelector("#featured-title").textContent = "A new chapter is on its way.";
-      document.querySelector("#featured-summary").textContent = "No stories are published yet. Explore the visual demonstration while the library takes shape.";
+      document.querySelector("#featured-summary").textContent = "No stories are published yet. Check back when the next chapter is ready.";
     }
     document.querySelector("#published-list").replaceChildren(...stories.map((story) => {
       const item = document.createElement("li");
       item.className = "story-card";
       const media = document.createElement("div");
-      media.className = "media-placeholder";
+      media.className = "media-surface";
       media.dataset.tone = String(story.id % 6 + 1);
-      const placeholder = document.createElement("span");
-      placeholder.textContent = "Illustration placeholder";
-      media.append(placeholder);
+      const emptyState = document.createElement("span");
+      emptyState.textContent = "No cover image uploaded";
+      media.append(emptyState);
       const content = document.createElement("div");
       content.className = "story-card-content";
       const title = document.createElement("h3");
@@ -69,12 +68,4 @@ async function load(requestedPage = page) {
 previous.addEventListener("click", () => load(page - 1));
 next.addEventListener("click", () => load(page + 1));
 retry.addEventListener("click", () => load());
-try {
-  const progress = JSON.parse(sessionStorage.getItem("interactive-fiction-reader-demo"));
-  const scene = demoStory.scenes.find((item) => item.id === progress?.sceneId);
-  if (scene) {
-    document.querySelector("#continue").hidden = false;
-    document.querySelector("#continue-text").textContent = demoStory.title + " — " + scene.title + ". Session-only demonstration progress.";
-  }
-} catch { /* Missing/unavailable demo storage does not prevent browsing the library. */ }
 load();

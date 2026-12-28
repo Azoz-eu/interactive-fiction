@@ -1,6 +1,5 @@
 import { api } from "./api.js";
 import { getId, mediaUrl, renderPublication, showMessage } from "./ui.js";
-import { requireAuthorDemo } from "./demo-session.js";
 
 const id = getId();
 const editor = document.querySelector("#editor");
@@ -249,4 +248,4 @@ document.querySelector("#intro-video-file").addEventListener("change", () => {
 });
 document.querySelector("#upload-intro-video").addEventListener("click", uploadIntroVideo);
 document.querySelector("#clear-intro-video").addEventListener("click", removeIntroVideo);
-if (requireAuthorDemo()) load();
+load();

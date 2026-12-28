@@ -24,6 +24,7 @@ model Scene {
   body     String        @default("")
   isEnding Boolean       @default(false)
   imagePath String?
+  videoPath String?
   storyId  Int
   story    Story         @relation("StoryScenes", fields: [storyId], references: [id], onDelete: Cascade)
   startOf  Story?        @relation("StartScene")
