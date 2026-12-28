@@ -11,6 +11,7 @@ model Story {
   title        String
   summary      String        @default("")
   published    Boolean       @default(false)
+  introVideoPath String?
   startSceneId Int?          @unique
   startScene   Scene?        @relation("StartScene", fields: [startSceneId], references: [id], onDelete: SetNull)
   scenes       Scene[]       @relation("StoryScenes")
@@ -22,6 +23,8 @@ model Scene {
   title    String
   body     String        @default("")
   isEnding Boolean       @default(false)
+  imagePath String?
+  videoPath String?
   storyId  Int
   story    Story         @relation("StoryScenes", fields: [storyId], references: [id], onDelete: Cascade)
   startOf  Story?        @relation("StartScene")

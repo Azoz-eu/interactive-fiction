@@ -9,7 +9,7 @@ Interactive Fiction is a shared team project for EPITA Web Programming 2. It is 
 - SQLite through Prisma 7 and the committed migration.
 - Native `node:test` and `node:assert/strict` HTTP/integration tests.
 
-Authentication, accounts, authorization, persistent honour, image uploads, rich text, deployment and drag-and-drop graph editing are outside the required scope. The author session controls are explicitly labelled demonstrations; the API is intentionally single-author and unprotected.
+Authentication, accounts, authorization, persistent honour, rich text, deployment and drag-and-drop graph editing are outside the required scope. The API is intentionally single-author and unprotected.
 
 ## Install and run
 
@@ -23,14 +23,6 @@ npm.cmd start        # http://localhost:3000
 ```
 
 `npm.cmd run setup` generates Prisma Client, applies the committed migration and seeds an empty database with the small `The Cellar` development story: one starting Scene, two ending Scenes and two Choices. `DATABASE_URL` defaults to `file:./dev.db`; set it to an absolute or project-relative SQLite URL before setup when using another database.
-
-For isolated browser checks, use:
-
-```powershell
-npm.cmd run demo    # http://127.0.0.1:3105
-```
-
-The demo command creates a fresh ignored SQLite database under `node_modules/.cache`, applies the migration, seeds the development story and binds only to loopback. `npm.cmd run demo -- --visual` additionally creates the clearly labelled six-scene visual fixture. Neither command resets or uses the development database.
 
 ## Backend API
 
@@ -98,13 +90,13 @@ Related mutation checks and publication invalidation run in Prisma transactions.
 
 ## Frontend
 
-The public library in `/` requests published Stories and links each Play action to `reader.html?story=ID`. The author workspace uses `/demo.html` to enter an explicitly simulated Author session, then `/author.html`, `/story.html?id=ID` and `/scene.html?id=ID` for real Story/Scene API operations. The session is navigation-only; it does not provide authentication or server authorization.
+The public library in `/` requests published Stories and links each Play action to `reader.html?story=ID`. The author workspace is available directly at `/author.html`, then uses `/story.html?id=ID` and `/scene.html?id=ID` for real Story/Scene API operations.
 
 The Scene editor loads `/api/scenes/:id` and `/api/stories/:storyId`, displays outgoing Choices, filters destination options to the same Story, creates with `POST /api/scenes/:id/choices` and deletes with `DELETE /api/choices/:id`. It exposes loading, pending, empty, success and error states and renders server text with safe DOM APIs.
 
 The real reader uses a published Story ID to call `POST /api/plays`, replaces the URL with `?play=ID`, loads `GET /api/plays/:id` on refresh, renders the persisted Scene and choices, and moves with `POST /api/plays/:id/choices`. Buttons are disabled while a move is pending, 409 errors preserve the current Scene, and ending Scenes show an explicit ending state.
 
-`reader.html?demo=1` remains a separate, clearly labelled six-scene visual demonstration. Its progress and honour value are simulated in `sessionStorage` only. No simulated honour or account/session value is presented as server functionality. Images are neutral placeholders or temporary local previews and are not uploaded or persisted.
+The reader persists playthroughs through the API. Scene and story media are uploaded to the media store and played from their persisted references, with images used as the scene fallback when a scene video is unavailable.
 
 ## Tests and verification
 
@@ -123,7 +115,7 @@ The native suite covers CRUD, persistence after reconnecting to SQLite, status/e
 ## Known limitations and submission requirements
 
 - There is no `PATCH /api/choices/:id`; Choice labels and destinations cannot be edited after creation. This is intentionally outside the current implementation scope and must not be described as implemented.
-- The app has no authentication, accounts, permissions, persistent honour, uploads or drag-and-drop editor; these are outside the required Level 18 stack.
+- The app has no authentication, accounts, permissions, persistent honour or drag-and-drop editor; these are outside the current stack.
 - Browser acceptance is a manual walkthrough, not an automated browser test suite.
 - The seed is a small three-Scene development story. For the final demonstration, create a five-Scene text-only Story with one start, two branches and two endings, then show create → invalid publication → repair → publish → play to an ending.
 - The final submission still needs the team's required demonstration/video and a human review confirming that both partners understand the code and the contribution record.
@@ -142,5 +134,5 @@ Codex was used as an engineering assistant for implementation drafts, tests, doc
 - `prisma/seed.js` — small development story.
 - `public/api.js` — shared Fetch/error/204 helper.
 - `public/studio.js`, `public/scene.js` — author Scene and Choice editor.
-- `public/reader-preview.js` — demo and persisted reader paths.
+- `public/reader-preview.js` — persisted reader and read-only scene-preview paths.
 - `test/stories.test.js`, `test/story-validation.test.js` — native HTTP and unit tests.

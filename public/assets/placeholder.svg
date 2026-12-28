@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
-  <title>Neutral landscape placeholder for interface review</title>
-  <rect width="1600" height="1000" fill="#594332"/>
-  <circle cx="1160" cy="290" r="155" fill="#B89A68" opacity=".65"/>
-  <path d="M0 620 280 245 535 595 820 180 1190 650 1440 320 1600 510V1000H0Z" fill="#76624A"/>
-  <path d="M0 760 370 510 690 750 990 470 1340 720 1600 580V1000H0Z" fill="#433E32"/>
-  <path d="M0 825Q260 680 550 840T1120 835T1600 780V1000H0Z" fill="#24251E"/>
-  <path d="M720 1000 850 770 940 740 920 1000Z" fill="#B89A68" opacity=".24"/>
-</svg>

@@ -10,7 +10,6 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="studio-header"><a class="brand" href="author.html">Story Studio</a><h1 id="story-name">Scene editor</h1><span id="publication" class="badge" hidden></span><div class="actions"><a id="preview" class="button secondary" hidden>Preview</a><button id="publish" data-write disabled>Publish story</button><a href="author.html">My stories</a></div></header>
-  <p class="demo-notice">Author visual session. Image selections are temporary. Choice creation and deletion use the Choice API.</p>
   <p id="status" class="message studio-status" role="status" aria-live="polite">Loading scene...</p>
   <main id="main" tabindex="-1">
     <div id="editor" class="studio-grid" hidden>
@@ -20,8 +19,10 @@
       <section class="studio-center" aria-labelledby="heading">
         <p class="eyebrow">Edit scene</p><h2 id="heading" class="sr-only">Scene editor</h2>
         <label class="sr-only" for="title">Scene title</label><input id="title" class="scene-title-input" name="title" form="scene-form" data-write required>
-        <div class="media-placeholder"><img id="image-preview" alt="Temporary selected scene illustration" hidden><span id="image-caption">Scene illustration<br>Select a temporary preview below</span></div>
-        <details class="image-controls"><summary>Choose or replace illustration preview</summary><label for="image-file">Temporary image file</label><input id="image-file" type="file" accept="image/jpeg,image/png,image/webp"><button id="clear-image" class="secondary" type="button">Remove preview</button><p id="image-status" class="hint" role="status" aria-live="polite">Nothing is uploaded. Reloading discards this preview.</p></details>
+        <div class="media-surface"><img id="image-preview" alt="Saved scene illustration" hidden><span id="image-caption">Scene illustration<br>No saved image</span></div>
+        <details class="image-controls" open><summary>Scene image</summary><label for="image-file">JPEG, PNG or WebP (maximum 5 MB)</label><input id="image-file" type="file" accept="image/jpeg,image/png,image/webp"><div class="actions"><button id="upload-image" class="secondary" data-write type="button">Save image</button><button id="clear-image" class="secondary" data-write type="button">Remove image</button></div><p id="image-status" class="hint" role="status" aria-live="polite">No image saved.</p></details>
+        <div class="media-surface"><video id="video-preview" controls preload="metadata" hidden></video><span id="video-caption">Scene video<br>No saved video</span></div>
+        <details class="image-controls" open><summary>Scene video</summary><label for="video-file">MP4 or WebM (maximum 30 MB)</label><input id="video-file" type="file" accept="video/mp4,video/webm"><div class="actions"><button id="upload-video" class="secondary" data-write type="button">Save video</button><button id="clear-video" class="secondary" data-write type="button">Remove video</button></div><p id="video-status" class="hint" role="status" aria-live="polite">No video saved.</p></details>
         <form id="scene-form"><fieldset data-write>
           <label for="body">Narrative &amp; dialogue</label><textarea id="body" class="scene-body" name="body" rows="8"></textarea>
           <label class="check-label"><input type="checkbox" name="isEnding"> Mark as an ending</label>

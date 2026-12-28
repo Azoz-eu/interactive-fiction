@@ -3,18 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cinematic reader preview | Interactive Fiction</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="reader.css"></head>
 <body class="reader-page">
   <header class="reader-header"><a href="index.html">Back to stories</a><span id="reader-story-title">Interactive Fiction</span><button id="fullscreen" class="secondary">Full screen</button></header>
-  <p id="preview-notice" class="demo-notice">Published stories open a persisted playthrough. The six-scene reader remains an isolated visual demonstration.</p>
+  <p id="preview-notice" class="reader-note">Published stories open a persisted playthrough. Scene previews are read-only.</p>
   <main id="reader-stage" class="reader-stage" aria-busy="true">
-    <div class="media-placeholder reader-art" id="reader-art" aria-hidden="true"><span>Scene illustration<br>Neutral visual placeholder</span></div>
+    <div class="media-surface reader-art" id="reader-art" aria-hidden="true"><span>No scene media uploaded</span></div>
     <div class="reader-overlay">
       <p id="status" class="message" role="status" aria-live="polite">Loading scene…</p><button id="retry" class="secondary" hidden>Try again</button>
+      <section id="intro-panel" class="intro-panel" hidden aria-label="Story introduction"><video id="intro-video" controls preload="metadata"></video><button id="skip-intro" class="secondary" type="button">Skip introduction</button></section>
       <section id="reader-content" class="reader-content" hidden aria-labelledby="scene-title">
         <p id="ending-label" class="eyebrow" hidden>An ending reached</p>
         <h1 id="scene-title" tabindex="-1"></h1>
         <div id="narrative" class="narrative"></div>
         <div id="reader-choices" class="reader-choices" aria-label="Available choices"></div>
-        <div id="honor-panel" class="honor-panel" hidden><label for="honor">Demonstration honour <output id="honor-value">0</output></label><meter id="honor" min="-100" max="100" value="0">0</meter></div>
-        <div class="reader-tools"><button id="restart" class="secondary">Reload playthrough</button><label id="honor-toggle" class="check-label" hidden><input id="show-honor" type="checkbox" checked>Show demo honour</label><span id="progress-note" class="hint">Persisted playthrough · current scene saved on server</span></div>
+        <div class="reader-tools"><button id="restart" class="secondary">Reload playthrough</button><span id="progress-note" class="hint">Persisted playthrough · current scene saved on server</span></div>
       </section>
     </div>
   </main>
